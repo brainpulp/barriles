@@ -24,13 +24,14 @@ Dos cuerpos acoplados: el tanque (θ) y la superficie del agua (ψ), más el vol
 - Derrame por la boca abierta como vertedero: `Q = 1,705·∫h^1,5·ds` sobre el borde (caudal crítico). Boca hacia abajo: toda la sección a `√(2gz)`, con coeficiente de 0,577 a 0,95. El caudal es una variable más y tarda en acelerarse. Se lleva masa e impulso, y empuja al tanque por reacción.
 - El agua que cae es una malla continua (`src/chorro.js`): secciones de la boca con `área × velocidad = Q` que caen por gravedad. «Golpe en la pileta» = masa que llega por segundo × velocidad.
 - Barriles parados: se suma el peso real de la jaula, los brazos y el lastre debajo del fondo (`jaula()` en `herrajes.js`).
-- Buffer a 15 cm del eje (40 en la variante acostada): resorte progresivo (hasta ×3) más amortiguador. Detrás, tope duro casi rígido (1,5·10⁶ N·m/rad). Al volver, apoyo de goma.
+- Tope blando: **soga con contrapeso**, una por lado. Al volcar, el brazo recoge soga (distancia al amarre × ángulo). Primero se come la holgura; después levanta el contrapeso: torque `2·m·g·r`, y el peso que sube suma `2·m·r²` a la inercia. La soga estira 15 mm hasta tomar todo el peso y la roldana pierde un 8 %. Cuando el contrapeso llega al final de su recorrido, tope duro casi rígido (1,5·10⁶ N·m/rad). Al volver, apoyo de goma.
 
 ## Simplificaciones que quedan
 - La superficie del agua es siempre plana: se inclina y se atrasa, pero no hace olas curvas ni salpica adentro.
 - El agua se cuenta con inercia de cuerpo rígido más el chapoteo. El freno de las olas grandes es estimado; entre 0,3 y 2 casi no cambia el resultado.
 - Para el caudal, la pendiente del agua se acota a 15°: si no, el envión del chapoteo se cuenta dos veces. El pico puede errar un 20 a 30 %.
 - Son solo dibujo: la espuma, las pocas gotas, las olas de la pileta y la manguera, cuyo peso y resistencia no se cuentan.
+- La soga se cuenta como si se enrollara sobre un arco con radio igual a la distancia al amarre. En el 3D, el recorrido de la soga es un esquema; la altura del contrapeso sale de la física.
 - La fuerza máxima en el tope duro es orientativa. Las cargas del bastidor son cuentas de mano, en la pestaña Construcción.
 
 ## Supuestos
@@ -38,9 +39,9 @@ Interior 57,2 × 85 cm por barril (437 L al ras los dos), chapa de 15 kg por bar
 Variante principal: barriles parados, uno a continuación del otro, eje 12 cm debajo de la mitad. Alternativa: acostados, uno encima del otro.
 
 ## Lo que muestra con los ajustes iniciales
-- Empieza a inclinarse con 405 L, llega a 109°, quedan unos 4 L y vuelve solo. El vuelco dura 3,1 s.
-- Caudal máximo: unos 480 L/s, con un golpe de unos 120 kg en la pileta.
-- El buffer (de 84° a 110°, a 15 cm del eje) hace hasta 736 kg de fuerza entre los dos lados y no llega al tope duro.
+- Empieza a inclinarse con 405 L, llega a 118°, quedan unos 1,5 L y vuelve solo.
+- Caudal máximo: unos 480 L/s, con un golpe de unos 100 kg en la pileta.
+- La soga se tensa a los 84° y el contrapeso sube hasta los 118°. Tira hasta unos 108 kg entre los dos lados (el peso más el arranque) y no llega al tope duro.
 
 ## Construcción
 - El 3D, la lista de materiales y la física salen de las mismas medidas (`herrajes.js`). Es el plano de los barriles parados; la variante acostada no tiene plano.
@@ -52,11 +53,13 @@ Variante principal: barriles parados, uno a continuación del otro, eje 12 cm de
 | Altura del eje | centro del eje al fondo, 600 a 850 mm | 25 mm, y fino 1,75 mm por vuelta |
 | Inclinación previa | tornillo de apoyo M20, 0 a 10° | 0,3° por vuelta |
 | Lastre | chapas de 1 kg | 1 kg |
-| Inicio del buffer | tornillo de ataque M20, 75 a 94° | 1° por vuelta |
-| Tope duro | tornillo M24, 100 a 116° | 0,5° por vuelta |
-| Rigidez | agujero del amortiguador, 125 a 200 mm del eje | 10, 15, 20 o 27 N·m por grado |
+| Contrapeso (provisorio: 50 kg por lado) | balde con hormigón, pesado con balanza de gancho | 1 kg |
+| Recorrido del contrapeso (provisorio: 300 mm) | tope en la guía, agujeros cada 50 mm | 50 mm, y suplementos de 10 |
+| Holgura de la soga (provisorio: 690 mm) | nudo o tensor en el ojal del brazo | 5 a 10 mm |
+| Distancia del eje al amarre (provisorio: 500 mm) | agujero del ojal en la cola del brazo, 300 a 540 mm | 40 mm |
 
-- Buffer: un amortiguador de moto 110 por lado. Resorte, recorrido y freno son supuestos: medir los que se compren.
+- **Soga y contrapeso (reemplazan al resorte y amortiguador).** Por lado: mástil de 50 × 50 sobre el poste de topes con una roldana de Ø120, dos guías de 40 × 40, el contrapeso, un tope en la guía (es el tope duro), un bulón de ojo en el brazo y soga de poliéster de 12 mm. La lista de corte de la pestaña Construcción calcula el largo de la soga y de las guías según los ajustes.
+- **Los cuatro valores de la soga son provisorios**: elegidos para que el barril vacíe y vuelva solo sin tocar el tope duro. Confirmarlos en obra con el barril vacío y después con agua.
 - **Orientativo.** Que lo valide un ingeniero o un herrero con experiencia antes de usarlo con agua y gente cerca. El bastidor va anclado siempre: solo con su peso el margen al vuelco es de 1,4.
 
-Estado: tercera versión, 2026-12-20. Publicada.
+Estado: cuarta versión (soga con contrapeso), 2026-12-20. Publicada.

@@ -10,7 +10,7 @@ const foto = async (p, n) => { await p.evaluate(() => window.__app.pintarTodo())
 const pon = (p, id, v) => p.evaluate(([id, v]) => { const i = document.getElementById(id); i.value = v; i.oninput({ target: i }); }, [id, v]);
 const p = await abrir({ width: 1400, height: 860 }); await foto(p, 'c-armado'); console.log(await p.textContent('#res')); console.log((await p.innerText('#car')).replace(/\s*\n\s*/g, ' | '));
 const num = i => p.locator('#aj article').nth(i).locator('input[type=number]');
-for (const [i, id] of ['bajoMitad', 'previa', 'lastre', 'inicio', 'duro'].entries()) { // medida -> digital -> medida
+for (const [i, id] of ['bajoMitad', 'previa', 'lastre', 'peso', 'recorrido', 'holgura'].entries()) { // medida -> digital -> medida
   const val = () => p.evaluate(i => window.__app.k.p[i], id), v = await val(), m = await num(i).inputValue(), q = [];
   for (const x of [String(+m + 5), m]) { await num(i).fill(x); await num(i).press('Tab'); q.push(x + ' = ' + await val()); } console.log(id, v, '->', m, '| escribiendo:', q.join(' ; '));
 }

@@ -27,6 +27,14 @@ export const radioDe = rig => RADIOS.reduce((m, r) => Math.abs(rigidezDe(r) - ri
 export const rigidezDe = r => 2 * KMOTO * r * r * rad;                                       // N·m por grado con un amortiguador por lado
 export const alturaEje = (a, lastre) => Math.max(.95, Math.min(1.25, Math.ceil((Math.hypot(a + .055 + pilaLastre(lastre), .3) + .12) / .05 - 1e-6) * .05));
 
+// ---- soga con contrapeso (valores PROVISORIOS, a medir en obra). Una soga y un contrapeso por lado.
+// La soga va del punto de amarre en el brazo (a "amarre" mm del eje) a una roldana arriba del poste y baja al contrapeso.
+// Al volcar, el brazo recoge soga: primero se come la holgura, después levanta el peso (tope blando) y cuando el peso
+// llega al final de su recorrido, choca contra el tope duro.
+export const SOGA_PROV = { peso: 50, recorrido: 300, holgura: 690, amarre: 500 };
+export const angSoga = p => { const r = p.amarre / 1000, b = p.previa; return { inicio: b + p.holgura / 1000 / r / rad, duro: b + (p.holgura + p.recorrido) / 1000 / r / rad }; };
+export const largoSoga = p => p.holgura / 1000 + Math.hypot(p.amarre / 1000, .9) + .9 + .3;   // m por lado: holgura + tramo al poste + bajada + nudos
+
 // ---- geometría de los topes, con el eje en (0,0)
 export const XF = M.xT + M.tubi / 2 + .045 + M.amo, RT = .025;                              // centro del taco con el amortiguador suelto; radio del taco
 export const salidaInicio = (g, r) => { const t = g * rad; return (r * Math.cos(t) - XF - RT) / Math.sin(t) - M.b / 2; };

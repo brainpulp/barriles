@@ -3,11 +3,11 @@
 //   Caudal que sale: sexta variable, sigue al vertedero con la inercia del agua.
 //   Punto (x, p=h-eje) del tanque -> mundo: X = x cosθ + p sinθ ; Y = -x sinθ + p cosθ
 // Lagrangiano: T = ½(It+Il)ω² + A ω ψ' + ½ B ψ'² ;  U = pesos × alturas.  Se integra con Runge-Kutta 4.
-import { jaula, hLastre, radioDe, M as MED } from './herrajes.js';
+import { jaula, hLastre, angSoga, SOGA_PROV } from './herrajes.js';
 export const G = 9.81, RHO = 1000;
 export const R = 0.286, LB = 0.85;           // interior de un tambor de 200 L (exterior ~58 x 88 cm)
 export const R_EXT = 0.29, LB_EXT = 0.88;
-export const BRAZO = 0.40;                   // m, del eje al buffer en la variante acostada; en la parada, ver brazo
+export const ESTIRA = .015, POLEA = .08;      // la soga estira 15 mm hasta tomar todo el peso; roce de la roldana (fracción)
 const MASA_TAMBOR = 15, N = 160, NH = 320, BOCA = 0.2, rad = Math.PI / 180;
 const K_DURO = 1.5e6, B_MAX = 15 * rad, PROG = 2, K_APOYO = 7000, C_APOYO = 700, L_APOYO = 6 * rad;
 
@@ -147,7 +147,7 @@ export function masaTanque(f, a, lastre) {
   return { M, p: h / M - a, mx: 0, I: I + lastre * a * a };
 }
 
-export const DEF = { tipo: 'columna', caudal: 150, bajoMitad: 12, previa: 5, lastre: 10, friccion: 4, inicio: 84, duro: 110, rigidez: 15, amort: 60, ola: 5 };
+export const DEF = { tipo: 'columna', caudal: 150, bajoMitad: 12, previa: 5, lastre: 10, friccion: 4, ...SOGA_PROV, ola: 5 };
 
 export class Tanque {
   constructor(p = {}) { this.p = { ...DEF, ...p }; this.reiniciar(); }
@@ -160,18 +160,21 @@ export class Tanque {
   get th() { return this.y[0]; } get psi() { return this.y[1]; } get w() { return this.y[2]; } get vpsi() { return this.y[3]; } get V() { return this.y[4]; }
   get beta() { return this.y[1] - this.y[0]; }
   get a() { return this.f.H / 2 - this.p.bajoMitad / 100; }
-  get brazo() { return this.f.col ? radioDe(this.p.rigidez) : BRAZO; }
-  get brazoD() { return this.f.col ? MED.rDuro : BRAZO; }
-  get rDuro() { return Math.max(this.p.duro, this.p.inicio + 3) * rad; }
+  get brazo() { return this.p.amarre / 1000; }
+  get brazoD() { return this.p.amarre / 1000; }
+  get ang() { return angSoga(this.p); }                                              // grados donde se tensa la soga y donde llega al tope duro
+  get rDuro() { return this.ang.duro * rad; }
+  sogaTomada(th) { return this.p.amarre / 1000 * (th - this.p.previa * rad) - this.p.holgura / 1000; }   // m de soga recogida más allá de la holgura
+  get subePeso() { return Math.max(0, Math.min(this.p.recorrido / 1000, this.sogaTomada(this.th))); }
 
-  // Torques de los topes. Todos empujan, nunca tiran.
+  // Torques de los topes. Todos empujan, nunca tiran. buf = soga con contrapeso (dos, uno por lado).
   topes(th, w) {
-    const p = this.p, ini = p.inicio * rad, L = this.rDuro - ini, d = th - ini; let res = 0, am = 0, duro = 0, apoyo = 0;
-    if (d > 0) { res = p.rigidez / rad * d * (1 + PROG * (d / L) ** 2); am = p.amort * Math.min(1, d / (.15 * L)) * w; if (am < -res) am = -res; }   // progresivo: ×3 al final
-    const e = d - L; if (e > 0) duro = Math.max(0, K_DURO * e * (1 + .8 * w));
+    const p = this.p, r = p.amarre / 1000, e = this.sogaTomada(th), c = p.recorrido / 1000, L = this.rDuro - p.previa * rad; let res = 0, am = 0, duro = 0, apoyo = 0, ip = 0, dip = 0;
+    if (e > 0) { const f = Math.min(1, e / ESTIRA); res = 2 * f * p.peso * G * r; am = POLEA * res * Math.tanh(w / .005); if (e < c) { ip = 2 * f * p.peso * r * r; if (e < ESTIRA) dip = 2 * p.peso * r * r * r / ESTIRA; } }   // el peso sube con el tanque: suma inercia
+    const ex = (e - c) / r; if (ex > 0) duro = Math.max(0, K_DURO * ex * (1 + .8 * w));
     const g = p.previa * rad - th;
     if (g > 0) { apoyo = Math.max(0, K_APOYO * g * (1 + 2 * (g / L_APOYO) ** 2) - C_APOYO * Math.min(1, g / (.1 * L_APOYO)) * w); if (g > L_APOYO) apoyo += K_DURO * (g - L_APOYO); }
-    return { buf: -(res + am), am, duro: -duro, apoyo };
+    return { buf: -(res + am), am, duro: -duro, apoyo, ip, dip };
   }
 
   derivadas(y, guardar) {
@@ -185,8 +188,8 @@ export class Tanque {
     // el agua tarda en tomar velocidad: L·dv/dt = g·z - (v/Cd)²/2, con L = largo de agua que hay que acelerar hacia la boca
     const ritmo = d.Q > 0 ? Math.min(50, (d.Q + Q) / (2 * d.cd * d.cd * Math.min(V, 1.5 * d.h * d.A) + 1e-9)) : 50, dq = (d.Q - y[5]) * ritmo;
     const sobra = y[4] - .995 * f.vmax; if (sobra > 0) Q += sobra / .05;
-    const I = tq.I + o.I; let dw, du, A = 0, B = 0, w2 = 0;
-    const ext = tAgua + tTanque + roce + tp.buf + tp.duro + tp.apoyo;
+    const I = tq.I + o.I + tp.ip; let dw, du, A = 0, B = 0, w2 = 0;
+    const ext = tAgua + tTanque + roce + tp.buf + tp.duro + tp.apoyo - .5 * tp.dip * w * w;
     const r2s = (f.H - a) ** 2 + f.boca ** 2 / 2, sal = k * (w * d.Mr - d.Mj) + RHO * (Q - k * d.Q) * w * r2s;   // impulso que se lleva el agua que sale
     if (V < 3e-4) { dw = (ext - sal) / I; du = -400 * (psi - th) - 40 * (u - w); }      // casi sin agua: acompaña
     else {
@@ -229,7 +232,7 @@ export class Tanque {
     this.t += dt;
   }
   get quieto() { return !this.volcando && this.th <= this.p.previa * rad + .003 && Math.abs(this.w) < .01; }
-  get eResorte() { const i = this.p.inicio * rad, L = this.rDuro - i, d = Math.max(0, this.th - i); return this.p.rigidez / rad * (d * d / 2 + d ** 4 / (2 * L * L)); }
+  get eResorte() { const e = this.sogaTomada(this.th); return e <= 0 ? 0 : 2 * this.p.peso * G * (e < ESTIRA ? e * e / 2 / ESTIRA : e - ESTIRA / 2); }   // energía guardada en los contrapesos
   // Litros con los que el tanque, apoyado en la inclinación previa, empieza a volcar (null = desborda sin volcar)
   umbral() {
     const a = this.a, th = this.p.previa * rad, tq = masaTanque(this.f, a, this.p.lastre), c = Math.cos(th), s = Math.sin(th);

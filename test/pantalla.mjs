@@ -19,7 +19,7 @@ const pon = (id, q) => p.locator('#c-' + id).fill(String(q));
 await p.evaluate(() => { window.__manual = false; }); await p.click('#br'); await p.click('#bl');
 await p.waitForFunction(() => window.__app.k.volcadas > 0 && window.__app.k.quieto, null, { timeout: 180000 }); console.log('Casi lleno: volcó y volvió:', await p.textContent('#hist'));
 const w0 = await p.evaluate(() => window.__app.k.w); await p.click('#be'); console.log('empujón cambia el giro:', w0, '->', await p.evaluate(() => window.__app.k.w));
-await pon('inicio', 100); await pon('duro', 90); console.log('topes coherentes:', await p.evaluate(() => [window.__app.k.p.inicio, window.__app.k.p.duro])); await pon('duro', 110); await pon('inicio', 85);
+await pon('peso', 40); await pon('holgura', 600); console.log('soga:', await p.evaluate(() => [window.__app.k.p.peso, window.__app.k.p.holgura, window.__app.k.ang])); await pon('peso', 50); await pon('holgura', 690);
 await pon('bajoMitad', 3); console.log(await p.textContent('#aviso')); await pon('bajoMitad', 20); await pon('lastre', 0); console.log(await p.textContent('#aviso'));
 await p.click('#bp'); const t = await p.evaluate(() => window.__app.k.t); await p.waitForTimeout(600); console.log('pausa frena:', t === await p.evaluate(() => window.__app.k.t));
 console.log('errores:', err.length ? err : 'ninguno'); await b.close();

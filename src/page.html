@@ -44,8 +44,8 @@ nav{display:flex;gap:4px;background:var(--sup2);border-radius:9px;padding:4px;ma
 <div class="g"><header><i style="background:var(--ang)"></i><span>Inclinación</span><b id="rA"></b></header><canvas id="gA"></canvas></div>
 <div class="g"><header><i style="background:var(--ola)"></i><span>Pendiente del agua (chapoteo)</span><b id="rB"></b></header><canvas id="gB"></canvas></div>
 <div class="g"><header><i style="background:var(--tor)"></i><span>Torque del peso sobre el eje</span><b id="rT"></b></header><canvas id="gT"></canvas></div>
-<div class="g"><header><i style="background:var(--buf)"></i><span>Fuerza: buffer</span><i style="background:var(--duro)"></i><span>tope duro</span><b id="rF"></b></header><canvas id="gF"></canvas></div>
-<div class="g"><header><i style="background:var(--ene)"></i><span>Energía que se comió el buffer</span><b id="rE"></b></header><canvas id="gE"></canvas></div>
+<div class="g"><header><i style="background:var(--buf)"></i><span>Fuerza en la soga</span><i style="background:var(--duro)"></i><span>tope duro</span><b id="rF"></b></header><canvas id="gF"></canvas></div>
+<div class="g"><header><i style="background:var(--ene)"></i><span>Energía perdida en la roldana</span><b id="rE"></b></header><canvas id="gE"></canvas></div>
 <p class="nota">Últimos 30 segundos de pantalla. La franja clara es llenado acelerado. Torque positivo empuja a volcar; negativo, a quedarse parado. La fuerza es la suma de los dos lados.</p>
 <h2>La cuenta de este instante</h2><table><tbody id="cu"></tbody></table>
 <p class="nota" style="margin-top:8px">Se resuelve mil veces por segundo. Nada del movimiento está grabado: probá «Empujón» o cambiá un ajuste en pleno vuelco.</p>
@@ -54,7 +54,7 @@ nav{display:flex;gap:4px;background:var(--sup2);border-radius:9px;padding:4px;ma
 <div id="ctl"></div>
 <h2>Topes</h2><div id="ctlT"></div>
 <label class="k"><input type="checkbox" id="cm" checked>Mostrar centros de masa</label>
-<h2>Volcadas</h2><table><thead><tr><th>N.º</th><th>Tenía</th><th>Tiró</th><th>Pico</th><th>Golpe</th><th>Buffer</th><th>Duro</th><th>Duró</th></tr></thead><tbody id="hist"></tbody></table>
+<h2>Volcadas</h2><table><thead><tr><th>N.º</th><th>Tenía</th><th>Tiró</th><th>Pico</th><th>Golpe</th><th>Soga</th><th>Duro</th><th>Duró</th></tr></thead><tbody id="hist"></tbody></table>
 <details><summary>Supuestos y límites del modelo</summary><ul>
 <li>Interior de cada barril: 57,2 cm de diámetro y 85 cm de largo (por fuera, 58 × 88 cm). Al ras entran unos 218 L; los dos juntos, 437 L. Los “400 L” son la medida comercial.</li>
 <li>Los dos barriles están comunicados y sin tapa arriba. Acostados, la unión y la boca son una ranura de 40 cm a todo el largo.</li>
@@ -65,7 +65,7 @@ nav{display:flex;gap:4px;background:var(--sup2);border-radius:9px;padding:4px;ma
 <li><b>Caudal:</b> la boca está abierta, sin tapa. Sale como un vertedero: 1,705 × ancho × altura de agua sobre el borde elevada a 1,5. Con la boca hacia abajo sale por toda la sección. El agua tarda en acelerarse, y eso también se calcula. El pico puede errar un 20 a 30 %.</li>
 <li><b>Golpe en la pileta:</b> masa que llega por segundo × velocidad de caída. Es el empuje promedio del agua al caer, en kilos.</li>
 <li>La masa de agua que cae se dibuja con el caudal y la velocidad calculados, y cae por gravedad. <b>Solo dibujo:</b> la espuma, las pocas gotas, las olas de la pileta y la forma de la manguera. No se cuenta el peso ni la resistencia de la manguera.</li>
-<li>El buffer es un resorte que se endurece hasta el triple, más un amortiguador, a 15 cm del eje (40 en la variante acostada). El tope duro es casi rígido: su fuerza máxima es orientativa, depende de la estructura real.</li>
+<li>El tope blando es una soga con contrapeso, una por lado: al volcar, el brazo recoge la soga; primero se come la holgura, después levanta el peso. La soga estira 15 mm hasta tomar todo el peso y la roldana pierde un 8 %. Cuando el contrapeso llega al final de su recorrido, actúa el tope duro, casi rígido. <b>Peso, recorrido, holgura y distancia al amarre son valores provisorios</b>, a confirmar en obra. Las fuerzas y resistencias son orientativas.</li>
 <li>Las cargas sobre el hierro están en «Construcción», y son orientativas.</li>
 <li>Sirve para entender y comparar ajustes. Antes de construir, probar con un prototipo: son unos 400 kg en movimiento.</li></ul></details></div>
 <div id="pCon" hidden>

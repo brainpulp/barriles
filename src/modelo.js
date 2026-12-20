@@ -1,7 +1,7 @@
 // El conjunto real en 3D. Las mismas medidas que la lista de materiales (herrajes.js).
 // fijo: coordenadas del taller (y = 0 en el piso). gira: x adelante, y desde el eje, z a lo ancho.
 import * as THREE from 'three';
-import { M, RE, LT, XF, RT, radioDe, alturaEje, pilaLastre, salidaInicio, salidaDuro, salidaPrevia } from './herrajes.js';
+import { M, RE, LT, alturaEje, pilaLastre, salidaPrevia } from './herrajes.js';
 const rad = Math.PI / 180, V3 = (x, y, z) => new THREE.Vector3(x, y, z), Y = V3(0, 1, 0), num = v => v.toLocaleString('es-AR', { maximumFractionDigits: 0 });
 export function crearModelo(mats) {
   const { acero, oscuro, naranja, goma, resorte, rojo, chapa, pvc } = mats, fijo = new THREE.Group(), gira = new THREE.Group(), notas = new THREE.Group(), notasG = new THREE.Group();
@@ -32,8 +32,8 @@ export function crearModelo(mats) {
 
   function armar(k, conBarriles) {
     for (const g of [fijo, gira]) { g.traverse(o => { o.geometry?.dispose(); if (o.isSprite) { o.material.map.dispose(); o.material.dispose(); } }); g.clear(); } piezas = []; amo = [];
-    const p = k.p, a = k.a, ya = alturaEje(a, p.lastre), r = radioDe(p.rigidez), T2 = M.tubo / 2, I2 = M.tubi / 2, hp = LT - .0, y = h => h - a; med = { ya, r };
-    const yTope = ya - .07, yRiel = ya - M.rDuro, yr = ya - r;
+    const p = k.p, a = k.a, ya = alturaEje(a, p.lastre), r = p.amarre / 1000, T2 = M.tubo / 2, I2 = M.tubi / 2, hp = LT - .0, y = h => h - a; med = { ya, r };
+    const yTope = ya - .07, yRol = yTope + .45, xRol = M.xT, RR = .06, hC = Math.max(.12, p.peso / (2300 * Math.PI * .14 * .14)), xC = xRol - RR;
     // ---- bastidor
     for (const s of [-1, 1]) {
       const Z = v => s * v, zR = Z(M.zR), zT = Z(M.zT), N = V3(0, 0, s);
@@ -53,23 +53,18 @@ export function crearModelo(mats) {
       for (const q of [.125, .15, .175, .2]) agujero(g, M.xT + I2, ya - q, zT, V3(1, 0, 0), .0055);
       cil(g, acero, V3(M.xT, yTope, zT), V3(M.xT, yTope + .016, zT), .017, 6); if (s > 0) sold(g, 'S12', V3(M.xT - .05, yTope + .012, zT));
       g = pieza('tirante', fijo, [-.05, .34, .15 * s]); caja(g, acero, M.xT - .04, .04, ya - .23, ya - .18, Z(.4365), Z(.4435)); for (const x of [M.xT, 0]) bulon(g, V3(x, ya - .205, Z(.4435)), N, .006, .004);
-      // riel, tope duro
-      g = pieza('riel', fijo, [-.05, .2, 0]); const zk = M.zB; caja(g, oscuro, M.xT + I2, M.xRiel - .006, yRiel - .025, yRiel + .025, zk - .025, zk + .025); if (s < 0) g.children.at(-1).position.z *= -1;
-      const zc = Z(zk); caja(g, acero, M.xRiel - .006, M.xRiel, yRiel - .025, yRiel + .025, zc - .025, zc + .025); cil(g, acero, V3(M.xRiel - .026, yRiel, zc), V3(M.xRiel - .006, yRiel, zc), .02, 6);
-      { const c = new THREE.Shape([[0, 0], [.06, 0], [0, -.06]].map(q => new THREE.Vector2(...q))), o = mesh(new THREE.ExtrudeGeometry(c, { depth: .006, bevelEnabled: false }), oscuro, g); o.position.set(M.xT + I2, yRiel - .025, zc - .003); }
-      for (const q of [-.016, .016]) caja(g, oscuro, XF - .09 - .018, XF - .09 + .018, yRiel + .02, ya - .268, zc + q - .003, zc + q + .003);
-      if (s > 0) sold(g, 'S11', V3(M.xT + .05, yRiel - .06, zc + .03));
-      const sd = salidaDuro(p.duro); g = pieza('tDuro', fijo, [.12, .2, 0]); if (sd > .005) { cil(g, rojo, V3(M.xRiel, yRiel, zc), V3(M.xRiel + Math.max(.004, sd - .02), yRiel, zc), .012); cil(g, acero, V3(M.xRiel, yRiel, zc), V3(M.xRiel + .012, yRiel, zc), .02, 6); } cil(g, goma, V3(M.xRiel + Math.max(.004, sd - .02), yRiel, zc), V3(M.xRiel + Math.max(.01, sd), yRiel, zc), .023);
-      if (s > 0) cota(g, V3(M.xRiel, yRiel - .01, zc + .03), V3(M.xRiel + sd, yRiel - .01, zc + .03), num(sd * 1000) + ' mm', V3(0, -.075, .02));
+      const zc = Z(M.zB);
+      // soga y contrapeso (PROVISORIO): mástil con roldana arriba del poste de topes; el contrapeso corre en dos guías
+      g = pieza('mastil', fijo, [-.05, .45, 0]); caja(g, oscuro, xRol - .025, xRol + .025, yTope - .1, yRol - .04, zc - .025, zc + .025); for (const q of [-.016, .016]) caja(g, oscuro, xRol - .03, xRol + .03, yRol - .05, yRol + .02, zc + q - .003, zc + q + .003); if (s > 0) sold(g, 'S11', V3(xRol + .05, yRol - .04, zc + .03));
+      g = pieza('roldana', fijo, [0, .55, .1 * s]); { const o = mesh(new THREE.TorusGeometry(RR - .008, .012, 10, 36), acero, g); o.position.set(xRol, yRol, zc); cil(g, oscuro, V3(xRol, yRol, zc - .012), V3(xRol, yRol, zc + .012), RR - .015, 28); cil(g, acero, V3(xRol, yRol, zc - .03), V3(xRol, yRol, zc + .03), .006); }
+      g = pieza('guia', fijo, [-.35, 0, 0]); for (const q of [-.1, .1]) caja(g, oscuro, xC - .02, xC + .02, M.tubo, M.tubo + 1, zc + q - .02, zc + q + .02);
+      const yTop = M.tubo + .02 + hC + p.recorrido / 1000; g = pieza('topeC', fijo, [-.3, .2, 0]); caja(g, rojo, xC - .025, xC + .025, yTop + .02, yTop + .026, zc - .12, zc + .12); caja(g, goma, xC - .02, xC + .02, yTop, yTop + .02, zc - .03, zc + .03);
+      if (s > 0) cota(g, V3(xC - .06, M.tubo + .02 + hC, zc + .14), V3(xC - .06, yTop, zc + .14), num(p.recorrido) + ' mm de recorrido', V3(-.12, 0, 0));
+      const cp = pieza('contrapeso', fijo, [-.4, 0, .1 * s]), cw = new THREE.Group(); cp.add(cw); cil(cw, mats.hormigon ?? oscuro, V3(0, 0, 0), V3(0, hC, 0), .14, 28); cil(cw, acero, V3(0, hC, 0), V3(0, hC + .04, 0), .008);
+      const sg = pieza('soga', fijo, [0, .3, .1 * s]), s1 = cil(sg, mats.soga ?? goma, V3(0, 0, 0), V3(0, 1, 0), .006), s2 = cil(sg, mats.soga ?? goma, V3(0, 0, 0), V3(0, 1, 0), .006);
+      amo.push({ cw, s1, s2, zc, hC, xC });
       const sp = salidaPrevia(p.previa); g = pieza('tApoyo', fijo, [-.2, .5, 0]); cil(g, acero, V3(M.xT, yTope, zc), V3(M.xT, yTope + sp - .02, zc), .01); cil(g, acero, V3(M.xT, yTope + .016, zc), V3(M.xT, yTope + .03, zc), .017, 6); const ta = cil(g, goma, V3(M.xT, yTope + sp - .02, zc), V3(M.xT, yTope + sp, zc), .02);
       if (s > 0) cota(g, V3(M.xT, yTope, zc + .02), V3(M.xT, yTope + sp, zc + .02), num(sp * 1000) + ' mm', V3(-.1, 0, .02));
-      // amortiguador: ojo de atrás fijo, ojo de adelante en el balancín
-      g = pieza('horq', fijo, [-.02, .1, 0]); for (const q of [-.022, .022]) caja(g, oscuro, M.xT + I2, XF - M.amo + .014, yr - .019, yr + .019, zc + q - .0024, zc + q + .0024); cil(g, acero, V3(XF - M.amo, yr, zc - .032), V3(XF - M.amo, yr, zc + .032), .006);
-      const am = pieza('amort', fijo, [0, .1, .16 * s]), eje = new THREE.Group(); am.add(eje); const vas = cil(eje, mats.cromo, V3(0, .02, 0), V3(0, 1, 0), .007), cu = cil(eje, oscuro, V3(0, .015, 0), V3(0, .17, 0), .018), res = mesh(helice(.2, .027, 9), resorte, eje); res.position.y = .075;
-      for (const q of [0, 1]) { const o = mesh(new THREE.TorusGeometry(.013, .006, 10, 24), acero, eje); o.userData.punta = q; }
-      const bal = pieza('balan', fijo, [.02, .1, .22 * s]), bl = [-.019, .019].map(q => { const o = mesh(new THREE.BoxGeometry(.0254, 1, .0063), acero, bal); o.userData.q = q; return o; }), pi = cil(bal, acero, V3(0, 0, -.03), V3(0, 0, .03), .006), tc = pieza('taco', fijo, [.04, .1, .3 * s]), tac = cil(tc, goma, V3(0, 0, -.013), V3(0, 0, .013), RT);
-      amo.push({ eje, vas, cu, res, bl, pi, tac, zc, s }); pi.position.set(XF - .09, ya - .28, zc);
-      if (s > 0) cota(am, V3(0, ya, zc + .04), V3(0, yr, zc + .04), num(r * 1000) + ' mm', V3(.17, 0, .02));
     }
     for (const [x, d] of [[M.xT, -.25], [M.xb1 - .12, .25]]) { const g = pieza('trav', fijo, [d, 0, 0]); caja(g, oscuro, x - T2, x + T2, .001, M.tubo, -.432, .432); sold(g, 'S8', V3(x, .1, .43)); for (const s of [-1, 1]) { const h = pieza('chapaU', fijo, [d, 0, .18 * s]); caja(h, acero, x - .085, x + .085, .002, .078, s * .432, s * .4395); for (const q of [-.07, .07]) bulon(h, V3(x + q, .04, s * (M.zR + T2)), V3(0, 0, s), .006, .008); } }
     // ---- jaula
@@ -89,10 +84,10 @@ export function crearModelo(mats) {
       g = pieza('placa', gira, [0, 0, .5 * s]); caja(g, acero, -.0635, .0635, -.115, .115, ...zz(M.zP1, M.zQ1)); for (const x of [-.025, .025]) for (const h of [-.075, .075]) { const o = caja(g, goma, x - .0065, x + .0065, h - .02, h + .02, ...zz(M.zQ1 - .001, M.zQ1 + .0006)); o.castShadow = false; bulon(g, V3(x, h, s * M.zQ1), N, .0062, .004); }
       for (const d of [-1, 1]) { caja(g, acero, -.03, .03, d * .165, d * .171, ...zz(M.zP1, M.zP1 + .05)); cil(g, acero, V3(0, d * .115, s * .357), V3(0, d * .19, s * .357), .006); cil(g, acero, V3(0, d * .19, s * .357), V3(0, d * .198, s * .357), .0105, 6); }
       if (s > 0) { sold(g, 'S1', V3(-.085, .05, .37)); sold(g, 'S3', V3(.085, .05, .39)); } for (const d of [-1, 1]) cordon(g, V3(-.0635, d * .031, s * M.zQ1), V3(.0635, d * .031, s * M.zQ1));
-      g = pieza('brazo', gira, [0, 0, .62 * s]); caja(g, mats.brazo, -M.rAtras, M.rAdel, -M.b / 2, M.b / 2, ...zz(M.zQ1, M.zQ1 + M.b)); for (const q of [.125, .15, .175, .2]) if (q !== r) agujero(g, q, M.b / 2, s * M.zB, Y, .0105);
+      g = pieza('brazo', gira, [0, 0, .62 * s]); caja(g, mats.brazo, -M.rAtras, M.rAdel, -M.b / 2, M.b / 2, ...zz(M.zQ1, M.zQ1 + M.b)); for (let q = .3; q < M.rAtras - .01; q += .04) if (Math.abs(q - r) > .005) agujero(g, -q, M.b / 2, s * M.zB, Y, .0065);
       g = pieza('munon', gira, [0, 0, .78 * s]); cil(g, mats.cromo, V3(0, 0, s * M.zP1), V3(0, 0, s * .52), M.dEje / 2, 36); const an = mesh(new THREE.TorusGeometry(.0225, .004, 10, 32), mats.cordon, g); an.position.z = s * (M.zQ1 + M.b); an.userData.nota = 'cord'; if (s > 0) sold(g, 'S2', V3(.055, .055, .43));
-      const si = salidaInicio(p.inicio, r); g = pieza('tAtaque', gira, [0, -.12, .62 * s]); cil(g, rojo, V3(r, M.b / 2 + .02, s * M.zB), V3(r, -M.b / 2 - Math.max(.004, si) + .004, s * M.zB), .01); mesh(new THREE.SphereGeometry(.01, 18, 12), rojo, g).position.set(r, -M.b / 2 - Math.max(.004, si) + .01, s * M.zB); cil(g, acero, V3(r, M.b / 2 + .012, s * M.zB), V3(r, M.b / 2 + .025, s * M.zB), .017, 6); cil(g, acero, V3(r, -M.b / 2 - .003, s * M.zB), V3(r, -M.b / 2 + .002, s * M.zB), .017, 6);
-      if (s > 0) cota(g, V3(r, -M.b / 2, s * M.zB + .02), V3(r, -M.b / 2 - si, s * M.zB + .02), num(si * 1000) + ' mm', V3(.1, 0, .02));
+      g = pieza('ojal', gira, [0, .12, .62 * s]); { const o = mesh(new THREE.TorusGeometry(.016, .004, 8, 20), acero, g); o.position.set(-r, M.b / 2 + .02, s * M.zB); cil(g, acero, V3(-r, -M.b / 2 - .005, s * M.zB), V3(-r, M.b / 2 + .004, s * M.zB), .006); }
+      if (s > 0) cota(g, V3(0, M.b / 2 + .04, s * M.zB + .03), V3(-r, M.b / 2 + .04, s * M.zB + .03), num(r * 1000) + ' mm al amarre', V3(0, .08, .02));
       // lastre
       const al = pilaLastre(p.lastre); g = pieza('varL', gira, [0, -.2, 0]); cil(g, acero, V3(0, y(0), s * .16), V3(0, y(-.06) - Math.max(.05, al) - .03, s * .16), .008); caja(g, oscuro, -.13, .13, y(-.002), y(-.007), s * .16 - .019, s * .16 + .019);
       if (p.lastre > 0) { g = pieza('lastre', gira, [0, -.34, 0]); const n = Math.max(1, Math.round(p.lastre / 2)); for (let i = 0; i < n; i++) caja(g, i % 2 ? acero : oscuro, -.0635, .0635, y(-.055) - al * i / n, y(-.055) - al * (i + .94) / n, s * .16 - .079, s * .16 + .079); cil(g, acero, V3(0, y(-.055) - al, s * .16), V3(0, y(-.055) - al - .014, s * .16), .013, 6); }
@@ -111,20 +106,19 @@ export function crearModelo(mats) {
     return { ya };
   }
 
-  function poner(th) { // amortiguador, balancín y taco según el ángulo
-    const { ya, r } = med, P = new THREE.Vector2(XF - .09, -.28), l = Math.hypot(.09, .28 - r), ini = new THREE.Vector2(XF, -r), g = Math.max(th, .6), s = Math.sin(g), c = Math.cos(g); let C = ini;
-    const e = med.e + M.b / 2 + RT, q = new THREE.Vector2(r * c - e * s, -r * s - e * c), u = new THREE.Vector2(c, -s), d = q.clone().sub(P), b = d.dot(u), disc = b * b - d.lengthSq() + l * l;
-    if (th > med.ini && disc > 0) { const t = [-b - Math.sqrt(disc), -b + Math.sqrt(disc)].sort((x, y) => Math.abs(x) - Math.abs(y))[0]; C = q.addScaledVector(u, t); }
+  function poner(th) { // soga y contrapeso según el ángulo (esquema: la altura del contrapeso sale de la física)
+    const { ya, r, k } = med; if (!k) return 0; const sube = Math.max(0, Math.min(k.p.recorrido / 1000, k.sogaTomada(th))), yRol = ya - .07 + .45, xRol = M.xT, RR = .06;
+    const tira = (o, a, b) => { const v = b.clone().sub(a), L = v.length(); o.position.copy(a).addScaledVector(v, .5); o.scale.set(1, L, 1); o.quaternion.setFromUnitVectors(Y, v.normalize()); o.translateY(-.5 * 0); };
     for (const A of amo) {
-      const a = V3(XF - M.amo, ya - r, A.zc), f = V3(C.x, ya + C.y, A.zc), v = f.clone().sub(a), L = v.length(); A.eje.position.copy(a); A.eje.quaternion.setFromUnitVectors(Y, v.normalize()); A.vas.scale.y = (L - .02) / .98; A.vas.position.y = .02 + (L - .02) / 2; A.res.scale.y = (L - .075 - .03) / .2;
-      A.eje.children.forEach(o => { if (o.userData.punta !== undefined) o.position.y = o.userData.punta * L; }); A.tac.position.copy(f);
-      const b0 = V3(P.x, ya + P.y, A.zc); for (const o of A.bl) { o.position.copy(b0).lerp(f, .5).setZ(A.zc + o.userData.q); o.scale.y = l + .024; o.quaternion.setFromUnitVectors(Y, f.clone().sub(b0).normalize()); }
+      const yb = M.tubo + .02 + sube; A.cw.position.set(A.xC, yb, A.zc);
+      const am = V3(-r * Math.cos(th), ya + r * Math.sin(th) + M.b / 2 + .02, A.zc);
+      tira(A.s1, V3(A.xC, yb + A.hC + .04, A.zc), V3(xRol - RR, yRol, A.zc)); tira(A.s2, V3(xRol + RR * .7, yRol + RR * .7, A.zc), am);
+      A.s1.position.y -= 0; A.s2.position.y -= 0;
     }
-    return L0(C);
+    return sube;
   }
-  const L0 = C => M.amo - Math.hypot(C.x - (XF - M.amo), C.y + med.r);                       // cuánto se comprimió
   return {
-    fijo, gira, armar(k) { const q = armar(k); med.ini = k.p.inicio * rad; med.e = salidaInicio(k.p.inicio, med.r); poner(k.th); return q; }, poner,
+    fijo, gira, armar(k) { const q = armar(k); med.k = k; poner(k.th); return q; }, poner,
     get piezas() { return piezas; },
     ver({ cotas, sold, t = 0, paso = 99, sel = null }) {
       for (const g of piezas) { g.position.copy(g.userData.ex).multiplyScalar(t); }

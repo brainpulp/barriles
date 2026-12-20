@@ -3,9 +3,10 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { crearChorro } from './chorro.js';
 import { crearModelo } from './modelo.js';
 import { crearConstruccion, pasoDe } from './construccion.js';
-import { Tanque, R, LB, R_EXT, BRAZO, tramos } from './fisica.js';
+import { Tanque, R, LB, R_EXT, tramos } from './fisica.js';
+const BRAZO = .40;                                  // brazos de la variante acostada (dibujo)
 const $ = i => document.getElementById(i), rad = Math.PI / 180, num = (v, d = 0) => v.toLocaleString('es-AR', { maximumFractionDigits: d, minimumFractionDigits: d }).replace(/^-(0(,0+)?)$/, '$1');
-const AJUSTE = { columna: { bajoMitad: 12, lastre: 10, inicio: 84, duro: 110 }, acostados: { bajoMitad: 8, lastre: 30, inicio: 90, duro: 112 } };
+const AJUSTE = { columna: { bajoMitad: 12, lastre: 10, holgura: 690 }, acostados: { bajoMitad: 8, lastre: 30, holgura: 740 } };
 const k = new Tanque(); let con = null, acel = 10, pausa = false, lenta = false;
 
 // ---------- escena
@@ -77,7 +78,7 @@ function armarCuerpo() {
   cuerpo.last = T(new THREE.BoxGeometry(.3, 1, LB * .9), oscuro, 0);
 }
 
-// ---------- bastidor, buffer (resorte + amortiguador + goma), tope duro y apoyo de regreso
+// ---------- bastidor, tope blando (en la variante acostada se dibuja como resorte), tope duro y apoyo de regreso
 const ZP = .62, MAN = V3(-1.42, .07, 0); let bufs = [], apoyos = [], libre = .3;
 const helice = (l, rr, n) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: n * 12 + 1 }, (_, i) => V3(rr * Math.cos(i * Math.PI / 6), l * i / (n * 12), rr * Math.sin(i * Math.PI / 6)))), n * 14, .0085, 8);
 const enBrazo = (r, th, z) => V3(r * Math.cos(th), ya - r * Math.sin(th), z), empuje = th => V3(-Math.sin(th), -Math.cos(th), 0);
@@ -97,7 +98,7 @@ function armarEstructura() {
   caja(est, oscuro, V3(.3, .03, -ZP), V3(.3, .03, ZP), .055);
   const zi = col ? R_EXT : LB / 2 + .01;
   for (const s of [-1, 1]) { const o = mesh(new THREE.CylinderGeometry(.022, .022, ZA + .05 - zi, 24), acero, est); o.rotation.x = Math.PI / 2; o.position.set(0, ya, s * (zi + ZA + .05) / 2); }
-  bufs = []; apoyos = []; const ini = k.p.inicio * rad, dir = empuje((ini + fin) / 2);
+  bufs = []; apoyos = []; const ini = k.ang.inicio * rad, dir = empuje((ini + fin) / 2);
   for (const s of [-1, 1]) {
     const z = s * ZA, zf = s * ZP, base = enBrazo(BRAZO, fin, z).addScaledVector(dir, .17), punta = enBrazo(BRAZO, ini, z).addScaledVector(dir, .035);
     const g = new THREE.Group(); est.add(g); g.position.copy(base); libre = base.distanceTo(punta);
@@ -119,7 +120,7 @@ function canio() {
 function ponerTopes() {
   if (k.f.col) return modelo.poner(k.th);
   // la punta del buffer sigue a la palanca del tanque
-  const th = Math.max(k.p.inicio * rad, k.th), dir = empuje((k.p.inicio * rad + k.rDuro) / 2);
+  const th = Math.max(k.ang.inicio * rad, k.th), dir = empuje((k.ang.inicio * rad + k.rDuro) / 2);
   for (const b of bufs) {
     const d = enBrazo(BRAZO, th, b.z).addScaledVector(dir, .035).sub(b.base), l = d.length(); b.g.quaternion.setFromUnitVectors(V3(0, 1, 0), d.normalize());
     b.vas.scale.y = l; b.vas.position.y = l / 2; b.res.scale.y = l / libre; b.pad.position.y = l;
@@ -257,8 +258,8 @@ const CT = [
   ['caudal', 'Retorno del filtro', 0, 500, 10, q => num(q) + ' L/min'], ['acel', 'Acelerar el llenado', 1, 30, 1, q => '× ' + q],
   ['bajoMitad', 'Eje por debajo de la mitad', 0, 25, .5, q => num(q, 1) + ' cm'], ['previa', 'Inclinación previa', 0, 15, .5, q => num(q, 1) + '°'],
   ['lastre', 'Lastre en el fondo', 0, 50, 1, q => num(q) + ' kg'], ['friccion', 'Roce del eje', 0, 30, 1, q => num(q) + ' N·m'], ['ola', 'Freno propio del chapoteo', 0, 30, 1, q => num(q) + ' %'],
-  ['inicio', 'Ángulo donde empieza el buffer', 40, 120, 1, q => num(q) + '°', 1], ['duro', 'Ángulo del tope duro', 45, 135, 1, q => num(q) + '°', 1],
-  ['rigidez', 'Dureza del resorte', 1, 60, 1, q => num(q) + ' N·m por grado', 1], ['amort', 'Freno del amortiguador', 0, 600, 10, q => num(q) + ' N·m·s', 1]], ui = {};
+  ['peso', 'Contrapeso, cada lado (provisorio)', 5, 120, 1, q => num(q) + ' kg', 1], ['recorrido', 'Recorrido del contrapeso (provisorio)', 50, 600, 10, q => num(q) + ' mm', 1],
+  ['holgura', 'Holgura de la soga (provisorio)', 0, 1200, 10, q => num(q) + ' mm', 1], ['amarre', 'Distancia del eje al amarre (provisorio)', 200, 700, 10, q => num(q) + ' mm', 1]], ui = {};
 for (const [id, t, a, b, s, f, tp] of CT) {
   const l = document.createElement('label'); l.className = 'c'; l.innerHTML = `<span>${t}</span><output></output><input type="range" id="c-${id}" min="${a}" max="${b}" step="${s}">`; $(tp ? 'ctlT' : 'ctl').append(l);
   const i = l.querySelector('input'), o = l.querySelector('output'); ui[id] = q => { i.value = q; o.textContent = f(+q); };
@@ -266,10 +267,8 @@ for (const [id, t, a, b, s, f, tp] of CT) {
 }
 const pintar = () => { for (const [id] of CT) ui[id](id === 'acel' ? acel : k.p[id]); };
 function cambio(id) {
-  if (id === 'inicio' && k.p.duro < k.p.inicio + 3) ui.duro(k.p.duro = k.p.inicio + 3);
-  if (id === 'duro' && k.p.inicio > k.p.duro - 3) ui.inicio(k.p.inicio = k.p.duro - 3);
   if (id === 'previa' && (k.quieto || con?.on) || k.th < k.p.previa * rad) k.poner(k.V, k.p.previa * rad); else if (k.th > k.rDuro) k.poner(k.V, k.rDuro); else k.evaluar();
-  if (['bajoMitad', 'previa', 'lastre', 'inicio', 'duro', 'rigidez'].includes(id)) armarEstructura(); avisar(); if (con?.on) { con.pintar(); con.ver(); }
+  if (['bajoMitad', 'previa', 'lastre', 'peso', 'recorrido', 'holgura', 'amarre'].includes(id)) armarEstructura(); avisar(); if (con?.on) { con.pintar(); con.ver(); }
 }
 function avisar() {
   const u = k.umbral(), c = k.capacidad() * 1000;
@@ -296,7 +295,7 @@ function simular(dt) {
 function fase() {
   if (k.volcando) {
     if (k.tp.duro < 0) return 'Llegó al tope duro';
-    if (k.tp.buf < -5 && k.w > .02) return 'El buffer lo está frenando';
+    if (k.tp.buf < -5 && k.w > .02) return 'La soga levanta el contrapeso y lo frena';
     if (k.w > .02) return 'Volcando: el agua se corre y empuja más';
     if (k.w < -.4 || k.w < -.02 && k.V < .02) return k.V > .06 ? 'Vuelve antes de vaciarse' : 'Vacío: el fondo pesa más y lo endereza';
     if (k.V < .02 && k.Qsale < 1e-5) return k.tor + k.tp.buf > -k.p.friccion ? 'Vacío, pero no vuelve: le falta lastre abajo' : 'Vacío';
@@ -331,7 +330,7 @@ function avanzar(dt) { // dt de pantalla
   const P = pg.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); const dx = x + PC - chorro.st.x, r = Math.hypot(dx, z * .8); P.setY(i, agite * (.05 * Math.sin(9 * r - tv * 11) * Math.exp(-r * 1.3) - .05 * Math.exp(-r * r * 14)) + (.003 + .012 * agite) * (Math.sin(7 * x + tv * 5) * Math.cos(6 * z - tv * 4) + .6 * Math.sin(15 * x - 11 * z + tv * 9))); }
   P.needsUpdate = true; pg.computeVertexNormals();
 }
-const CU = [['Peso del agua', () => k.torAgua], ['Peso del tanque y el lastre', () => k.torTanque], ['Roce del eje', () => k.roce], ['Agua que se mueve y que sale', () => k.acople], ['Buffer', () => k.tp.buf], ['Tope duro', () => k.tp.duro], ['Apoyo de goma al volver', () => k.tp.apoyo]];
+const CU = [['Peso del agua', () => k.torAgua], ['Peso del tanque y el lastre', () => k.torTanque], ['Roce del eje', () => k.roce], ['Agua que se mueve y que sale', () => k.acople], ['Soga y contrapeso', () => k.tp.buf], ['Tope duro', () => k.tp.duro], ['Apoyo de goma al volver', () => k.tp.apoyo]];
 $('cu').innerHTML = CU.map(c => `<tr><td>${c[0]}</td><td></td></tr>`).join('') + ['Suma', 'Inercia de tanque más agua', 'Aceleración = suma ÷ inercia', 'Velocidad de giro', 'Ritmo natural del chapoteo'].map(t => `<tr class="s"><td>${t}</td><td></td></tr>`).join(''); const cuV = [...$('cu').querySelectorAll('td:last-child')];
 function cuenta() {
   const pon = (i, t) => { cuV[i].textContent = t; }, g = (v, d = 0) => (v > .5 * 10 ** -d ? '+' : '') + num(v, d); CU.forEach((c, i) => pon(i, g(c[1]()) + ' N·m'));
@@ -350,7 +349,7 @@ function modo(c) {
   con.on = c; $('tSim').setAttribute('aria-selected', !c); $('tCon').setAttribute('aria-selected', c); $('pSim').hidden = c; $('pCon').hidden = !c; $('barra').hidden = c; $('barraC').hidden = !c; $('panel').scrollTop = 0;
   if (c && !k.f.col) { $('tipo').value = 'columna'; $('tipo').onchange({ target: $('tipo') }); $('avT').hidden = false; }
   pileta.visible = !c; for (const o of [cuerpo, capaO, gotas, chorro.malla, ...espuma]) o.visible = !c; marcas.visible = !c && $('cm').checked;
-  if (c) { con.st.ang = null; $('cInc').min = k.p.previa; $('cInc').max = k.p.duro; $('cInc').value = k.p.previa; con.pintar(); con.ver(); } else { est.visible = mang.visible = true; $('sub').textContent = ''; armarEstructura(); pintar(); } encuadrar();
+  if (c) { con.st.ang = null; $('cInc').min = k.p.previa; $('cInc').max = k.ang.duro; $('cInc').value = k.p.previa; con.pintar(); con.ver(); } else { est.visible = mang.visible = true; $('sub').textContent = ''; armarEstructura(); pintar(); } encuadrar();
 }
 $('tSim').onclick = () => modo(false); $('tCon').onclick = () => modo(true);
 { let x0 = 0, y0 = 0; const ray = new THREE.Raycaster(), idDe = o => { while (o && !o.userData.id) o = o.parent; return o?.userData.id ?? null; }, seVe = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };

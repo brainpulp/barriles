@@ -1,6 +1,6 @@
 <!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Barriles de desborde</title>
 <style>
-:root{--sup:#14222b;--sup2:#1c2f3a;--lin:#2d4552;--tx:#eef4f5;--tx2:#a9bcc4;--agua:#3987e5;--ang:#d95926;--tor:#199e70;--acc:#f0b43c;--ola:#9085e9;--buf:#c98500;--duro:#e66767;--ene:#d55181}
+:root{--sup:#14222b;--sup2:#1c2f3a;--lin:#2d4552;--tx:#eef4f5;--tx2:#a9bcc4;--agua:#3987e5;--ang:#d95926;--tor:#199e70;--acc:#f0b43c;--ola:#9085e9;--buf:#c98500;--duro:#e66767;--ene:#d55181;--cau:#4fc3e8}
 *{box-sizing:border-box}html,body{margin:0;height:100%;background:var(--sup);color:var(--tx);font:15px/1.45 "Segoe UI",system-ui,-apple-system,sans-serif}
 body{display:grid;grid-template-columns:minmax(0,1fr) 390px;height:100dvh}
 #v{position:relative;min-width:0;overflow:hidden;background:#27404d}#v canvas{display:block;touch-action:none}
@@ -13,7 +13,7 @@ button:hover{background:#28414e}button.p{background:var(--acc);border-color:var(
 #panel{overflow-y:auto;padding:16px 20px 28px;border-left:1px solid var(--lin)}
 .g{margin-bottom:10px}.g header{display:flex;align-items:baseline;gap:8px}.g header i{width:10px;height:10px;border-radius:3px;flex:none}
 .g header span{color:var(--tx2);font-size:14px}.g header b{margin-left:auto;font-size:21px;font-weight:600;font-variant-numeric:tabular-nums}
-.g canvas{width:100%;height:60px;display:block;touch-action:pan-y}
+.g header em{font-style:normal;font-size:12.5px;color:var(--cau)}.g canvas{width:100%;height:60px;display:block;touch-action:pan-y}
 .nota{color:var(--tx2);font-size:13px;margin:0 0 14px}
 h2{font-size:15px;margin:20px 0 8px;padding-top:14px;border-top:1px solid var(--lin)}
 label.c{display:grid;grid-template-columns:1fr auto;gap:0 10px;margin:11px 0;font-size:14px}label.c output{font-variant-numeric:tabular-nums;font-weight:600}
@@ -30,6 +30,7 @@ details{margin-top:18px;font-size:14px}summary{cursor:pointer;font-weight:600;mi
 <div id="barra"><button class="p" id="bp">Pausa</button><button id="bl">Casi lleno</button><button id="be">Empujón</button><button id="bc">Cámara lenta</button><button id="br">De cero</button></div></main>
 <aside id="panel">
 <div class="g"><header><i style="background:var(--agua)"></i><span>Agua en el tanque</span><b id="rV"></b></header><canvas id="gV"></canvas></div>
+<div class="g"><header><i style="background:var(--cau)"></i><span>Caudal que cae</span><em id="rG"></em><b id="rQ"></b></header><canvas id="gQ"></canvas></div>
 <div class="g"><header><i style="background:var(--ang)"></i><span>Inclinación</span><b id="rA"></b></header><canvas id="gA"></canvas></div>
 <div class="g"><header><i style="background:var(--ola)"></i><span>Pendiente del agua (chapoteo)</span><b id="rB"></b></header><canvas id="gB"></canvas></div>
 <div class="g"><header><i style="background:var(--tor)"></i><span>Torque del peso sobre el eje</span><b id="rT"></b></header><canvas id="gT"></canvas></div>
@@ -43,16 +44,17 @@ details{margin-top:18px;font-size:14px}summary{cursor:pointer;font-weight:600;mi
 <div id="ctl"></div>
 <h2>Topes</h2><div id="ctlT"></div>
 <label class="k"><input type="checkbox" id="cm" checked>Mostrar centros de masa</label>
-<h2>Volcadas</h2><table><thead><tr><th>N.º</th><th>Tenía</th><th>Tiró</th><th>Buffer</th><th>Energía</th><th>Duro</th><th>Duró</th></tr></thead><tbody id="hist"></tbody></table>
+<h2>Volcadas</h2><table><thead><tr><th>N.º</th><th>Tenía</th><th>Tiró</th><th>Pico</th><th>Golpe</th><th>Buffer</th><th>Duro</th><th>Duró</th></tr></thead><tbody id="hist"></tbody></table>
 <details><summary>Supuestos y límites del modelo</summary><ul>
 <li>Interior de cada barril: 57,2 cm de diámetro y 85 cm de largo (por fuera, 58 × 88 cm). Al ras entran unos 218 L; los dos juntos, 437 L. Los “400 L” son la medida comercial.</li>
 <li>Los dos barriles están comunicados y sin tapa arriba. Acostados, la unión y la boca son una ranura de 40 cm a todo el largo.</li>
 <li>Chapa: 15 kg por barril ya recortado. El lastre va a la altura del fondo.</li>
 <li><b>Se calcula:</b> el giro del tanque, la pendiente del agua, el volumen, el derrame y la fuerza de los topes. El agua y el tanque se empujan entre sí. El centro de masa sale de cortar el cilindro inclinado.</li>
-<li><b>Simplificación principal:</b> la superficie del agua se inclina y se atrasa, pero siempre es plana. No hay olas curvas, salpicaduras ni burbujas dentro del tanque.</li>
+<li><b>Simplificación principal:</b> la superficie del agua se inclina y se atrasa, pero siempre es plana. No hay olas curvas, ni burbujas dentro del tanque.</li>
 <li>El agua se cuenta con inercia de cuerpo rígido más el movimiento del chapoteo. Su ritmo se ajusta a la teoría de tanques cilíndricos. Las olas grandes se frenan más, con un valor estimado.</li>
-<li>El derrame usa un coeficiente de 0,6, sin el “glu-glu” del aire que entra.</li>
-<li><b>Solo dibujo:</b> las gotas (salen con el caudal y la velocidad calculados, pero no empujan), las olas de la pileta y la forma de la manguera. No se cuenta el peso ni la resistencia de la manguera.</li>
+<li><b>Caudal:</b> la boca está abierta, sin tapa. Sale como un vertedero: 1,705 × ancho × altura de agua sobre el borde elevada a 1,5. Con la boca hacia abajo sale por toda la sección. El agua tarda en acelerarse, y eso también se calcula. El pico puede errar un 20 a 30 %.</li>
+<li><b>Golpe en la pileta:</b> masa que llega por segundo × velocidad de caída. Es el empuje promedio del agua al caer, en kilos.</li>
+<li>La masa de agua que cae se dibuja con el caudal y la velocidad calculados, y cae por gravedad. <b>Solo dibujo:</b> la espuma, las pocas gotas, las olas de la pileta y la forma de la manguera. No se cuenta el peso ni la resistencia de la manguera.</li>
 <li>El buffer es un resorte que se endurece hasta el triple, más un amortiguador, a 40 cm del eje. El tope duro es casi rígido: su fuerza máxima es orientativa, depende de la estructura real.</li>
 <li>No se calcula la resistencia del bastidor.</li>
 <li>Sirve para entender y comparar ajustes. Antes de construir, probar con un prototipo: son unos 400 kg en movimiento.</li></ul></details>

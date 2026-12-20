@@ -12,7 +12,7 @@ async function corrida(nom, vp, tipo, marcas) {
   }
   return p;
 }
-const M = [['llenando', 'k.V>.22'], ['vuelco', 'k.th>1.05'], ['buffer', 'k.volcadas==1&&k.tp.buf<-300'], ['maximo', 'k.tp.buf<-300&&k.w<=0'], ['vuelve', 'k.volcando&&k.w<-.1&&k.th<1.1'], ['ciclo2', 'k.volcadas==1&&k.quieto&&k.V>.1']];
+const M = [['llenando', 'k.V>.22'], ['vuelco', 'k.th>1.05'], ['caudal', 'k.Qsale>.2'], ['buffer', 'k.volcadas==1&&k.tp.buf<-300'], ['maximo', 'k.tp.buf<-300&&k.w<=0'], ['vuelve', 'k.volcando&&k.w<-.1&&k.th<1.1'], ['ciclo2', 'k.volcadas==1&&k.quieto&&k.V>.1']];
 const p = await corrida('col', { width: 1400, height: 860 }, '', M); await corrida('aco', { width: 1400, height: 860 }, 'acostados', M); await corrida('cel', { width: 390, height: 844 }, '', [M[1]]);
 // botones y deslizadores de verdad, con la animación corriendo
 const pon = (id, q) => p.locator('#c-' + id).fill(String(q));

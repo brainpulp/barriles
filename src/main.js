@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { crearChorro } from './chorro.js';
 import { Tanque, R, LB, R_EXT, BRAZO, tramos } from './fisica.js';
 const $ = i => document.getElementById(i), rad = Math.PI / 180, num = (v, d = 0) => v.toLocaleString('es-AR', { maximumFractionDigits: d, minimumFractionDigits: d }).replace(/^-(0(,0+)?)$/, '$1');
 const AJUSTE = { columna: { bajoMitad: 12, lastre: 10, inicio: 85, duro: 110 }, acostados: { bajoMitad: 8, lastre: 30, inicio: 90, duro: 112 } };
@@ -164,23 +165,18 @@ function actualizarAgua() { // dibuja la superficie que calcula la física, sin 
   capa.attributes.position.needsUpdate = true; capa.computeVertexNormals(); capaO.visible = seg.length > 0;
 }
 
-// ---------- gotas
-const NG = 7000, gotas = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), mat('#6fc0f7', .25, 0, { transparent: true, opacity: .5, emissive: '#3a9be6', emissiveIntensity: .45, depthWrite: false }), NG);
-gotas.frustumCulled = false; gotas.renderOrder = 4; sc.add(gotas);
+// ---------- agua que cae: una masa continua; al pegar en la pileta, espuma y pocas gotas
+const chorro = crearChorro(sc, AGUA);
+const NG = 260, gotas = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), mat('#9fd4f7', .2, 0, { transparent: true, opacity: .7, depthWrite: false }), NG);
+gotas.frustumCulled = false; gotas.renderOrder = 5; sc.add(gotas);
 const gp = new Float32Array(NG * 8), rnd = (a = 1) => (Math.random() * 2 - 1) * a; let gi = 0, resto = 0, agite = 0;
-const gota = (x, y, z, vx, vy, vz, r, sal = 0) => { gp.set([x, y, z, vx, vy, vz, r, sal], gi * 8); gi = (gi + 1) % NG; };
-function emitir(dt) {
-  const p = k.f.H - k.a, s = Math.sin(k.th), c = Math.cos(k.th), b = k.f.boca;
-  if (k.Qsale > 1e-6) {
-    resto += k.Qsale * dt * 24000; const n = Math.min(700, Math.floor(resto)); resto -= Math.floor(resto);
-    const x0 = Math.max(-b, Math.min(b * .97, (p * Math.cos(k.psi) - k.liq.niv) / Math.max(Math.sin(k.psi), .02)));
-    for (let i = 0; i < n; i++) {
-      const x = b - (b - x0) * Math.random() ** 1.5, hw = k.f.tipo === 'columna' ? Math.sqrt(Math.max(0, R * R - x * x)) : LB / 2;
-      const X = x * c + p * s, Y = -x * s + p * c, sp = (k.vSale || 0) * (.75 + .35 * Math.random()) + .15, at = Math.random() * dt;
-      const vx = sp * Math.max(.3, s) + k.w * Y, vy = sp * Math.min(.1, c) - k.w * X;
-      gota(X + vx * at, ya + Y + vy * at, rnd(hw), vx + rnd(.08), vy + rnd(.08), rnd(.1), .006 + Math.random() ** 2 * .015);
-    }
-  }
+const gota = (x, y, z, vx, vy, vz, r) => { gp.set([x, y, z, vx, vy, vz, r, 1], gi * 8); gi = (gi + 1) % NG; };
+const espT = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); for (let i = 0; i < 900; i++) { const a = Math.random() * 6.3, d = Math.random() ** .7 * 118, r = 3 + Math.random() * 9; x.fillStyle = `rgba(255,255,255,${.34 * (1 - d / 122)})`; x.beginPath(); x.arc(128 + d * Math.cos(a), 128 + d * Math.sin(a), r, 0, 7); x.fill(); } return new THREE.CanvasTexture(c); })();
+const espuma = [0, 1].map(i => { const o = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: espT, transparent: true, depthWrite: false, color: '#e6f5ff' })); o.rotation.x = -Math.PI / 2; o.position.y = AGUA + .035 + i * .004; o.renderOrder = 6; sc.add(o); return o; });
+function salpicar(dt) {
+  const F = chorro.st.F, a = Math.min(1, F / 900); agite += (Math.max(a, agite) - agite) * Math.min(1, dt * 14);
+  if (chorro.st.x > PX0 && F > 25) { resto += dt * 130 * Math.sqrt(a); while (resto > 1) { resto--; const z = rnd(chorro.st.ancho + .08), x = chorro.st.x + rnd(.16); gota(x, AGUA + .02, z, rnd(.9) + .35, .7 + Math.random() * 1.5 * Math.sqrt(a) + .2, z * 1.6 + rnd(.4), .005 + Math.random() * .007); } }
+  espuma.forEach((o, i) => { const q = .45 + 1.5 * Math.sqrt(agite) * (1 + i * .3); o.position.x = Math.max(PX0 + .25, Math.min(PX1 - q / 2, chorro.st.x + .05 + i * .1)); o.scale.set(q, Math.min(2 * PZ, q * 1.05), 1); o.material.opacity = Math.min(.85, agite * 1.5) * (i ? .5 : 1); o.material.rotation = 0; o.visible = agite > .01; });
 }
 const M4 = new THREE.Matrix4(), QQ = new THREE.Quaternion(), UP = V3(0, 1, 0), dir = V3(), pos = V3(), esc = V3();
 function moverGotas(dt) {
@@ -189,10 +185,7 @@ function moverGotas(dt) {
     if (gp[q + 6] > 0) {
       gp[q + 4] -= 9.81 * dt; gp[q] += gp[q + 3] * dt; gp[q + 1] += gp[q + 4] * dt; gp[q + 2] += gp[q + 5] * dt;
       const enP = gp[q] > PX0 && gp[q] < PX1 && Math.abs(gp[q + 2]) < PZ;
-      if (gp[q + 1] < (enP ? AGUA : .01)) {
-        if (enP) agite = Math.min(1, agite + .004);
-        if (gp[q + 7] === 0 && Math.random() < .4) { gp[q + 1] = enP ? AGUA + .01 : .02; gp[q + 4] = .5 + Math.random() * 1.5; gp[q + 3] = gp[q + 3] * .3 + rnd(.6); gp[q + 5] = rnd(.8); gp[q + 6] *= .6; gp[q + 7] = 1; } else gp[q + 6] = 0;
-      }
+      if (gp[q + 1] < (enP ? AGUA : .01)) gp[q + 6] = 0;
     }
     const r = gp[q + 6];
     if (r > 0) { dir.set(gp[q + 3], gp[q + 4], gp[q + 5]); const vv = dir.length() || 1; QQ.setFromUnitVectors(UP, dir.divideScalar(vv)); M4.compose(pos.set(gp[q], gp[q + 1], gp[q + 2]), QQ, esc.set(r, r * (1 + vv * .7), r)); } else M4.makeScale(0, 0, 0);
@@ -221,8 +214,10 @@ function ponerMarcas() {
 // ---------- gráficos
 const hist = [], VENT = 30; let tp = 0, ult = -1, cursor = null;
 const tMaxF = () => { let m = 50; for (const h of hist) m = Math.max(m, h.F, h.D); const p = 10 ** Math.floor(Math.log10(m)); return Math.ceil(m / p) * p; }, eMax = () => { let m = 20; for (const h of hist) m = Math.max(m, h.E); return Math.ceil(m / 20) * 20; };
+const qTop = () => { let m = 10; for (const h of hist) m = Math.max(m, h.Q); const p = 10 ** Math.floor(Math.log10(m)); return Math.ceil(m / p) * p; };
 const GR = [
   { c: $('gV'), k: 'V', col: '#3987e5', u: ' L', r: () => [0, 450], m: () => [0, 200, 400] },
+  { c: $('gQ'), k: 'Q', col: '#4fc3e8', u: ' L/s', r: () => [0, qTop() * 1.05], m: () => [0, qTop() / 2, qTop()] },
   { c: $('gA'), k: 'A', col: '#d95926', u: '°', r: () => [-5, k.rDuro / rad + 8], m: () => [0, 45, 90] },
   { c: $('gB'), k: 'B', col: '#9085e9', u: '°', r: () => [-60, 60], m: () => [-45, 0, 45] },
   { c: $('gT'), k: 'T', col: '#199e70', u: ' N·m', r: () => [-tMax() * 1.1, tMax() * 1.1], m: () => [-tMax(), 0, tMax()] },
@@ -275,27 +270,27 @@ function avisar() {
     : (u < 1 ? 'Con estos ajustes no se sostiene parado ni vacío.' : `Con estos ajustes empieza a inclinarse con unos ${num(u)} L (al ras entran ${num(c)} L).`) + (k.tq.p > -.02 ? ' Ojo: vacío no vuelve solo, le falta lastre abajo.' : '');
 }
 let filas = [], ev = null;
-const pintarFilas = () => { $('hist').innerHTML = filas.length ? filas.slice(-5).reverse().map(f => `<tr><td>${f.n}</td><td>${num(f.a)} L</td><td>${num(f.s)} L</td><td>${num(f.f)} kg</td><td>${num(f.e)} J</td><td>${f.d > 1 ? num(f.d) + ' kg' : 'no tocó'}</td><td>${f.t ? num(f.t, 1) + ' s' : '…'}</td></tr>`).join('') : '<tr><td colspan="7">Todavía no volcó.</td></tr>'; };
-function cero() { k.reiniciar(); gp.fill(0); hist.length = 0; filas = []; ev = null; manguera(true); pintarFilas(); avisar(); }
+const pintarFilas = () => { $('hist').innerHTML = filas.length ? filas.slice(-5).reverse().map(f => `<tr><td>${f.n}</td><td>${num(f.a)} L</td><td>${num(f.s)} L</td><td>${num(f.q)} L/s</td><td>${num(f.g)} kg</td><td>${num(f.f)} kg</td><td>${f.d > 1 ? num(f.d) + ' kg' : 'no tocó'}</td><td>${f.t ? num(f.t, 1) + ' s' : '…'}</td></tr>`).join('') : '<tr><td colspan="8">Todavía no volcó.</td></tr>'; };
+function cero() { k.reiniciar(); gp.fill(0); chorro.limpiar(); agite = 0; hist.length = 0; filas = []; ev = null; manguera(true); pintarFilas(); avisar(); }
 $('tipo').onchange = e => { Object.assign(k.p, { tipo: e.target.value, ...AJUSTE[e.target.value] }); cero(); armarCuerpo(); armarEstructura(); pintar(); encuadrar(); };
 $('br').onclick = cero; $('bp').onclick = () => { pausa = !pausa; $('bp').textContent = pausa ? 'Seguir' : 'Pausa'; };
 $('bc').onclick = () => { lenta = !lenta; $('bc').textContent = lenta ? 'Velocidad real' : 'Cámara lenta'; };
 $('bl').onclick = () => { if (ev) { filas.pop(); ev = null; pintarFilas(); } const u = k.umbral() ?? k.capacidad() * 1000; k.volcando = false; k.limpiarTope(); k.poner(Math.max(0, u - 6) / 1000, k.p.previa * rad); };
 $('be').onclick = () => { k.y[2] += 60 / k.I; k.evaluar(); };
 $('cm').onchange = e => { marcas.visible = e.target.checked; };
-const pico = { F: 0, D: 0 };
+const pico = { F: 0, D: 0, Q: 0 }; let golpe = 0;
 function simular(dt) {
   const n0 = k.volcadas, V0 = k.V, t0 = k.t; k.paso(dt);
-  pico.F = Math.max(pico.F, -k.tp.buf / BRAZO / 9.81); pico.D = Math.max(pico.D, -k.tp.duro / BRAZO / 9.81);
-  if (k.volcadas > n0) { ev = { n: k.volcadas, a: V0 * 1000, s: 0, t: 0, f: 0, e: 0, d: 0, t0, s0: k.salio }; filas.push(ev); }
-  if (ev) { ev.s = (k.salio - ev.s0) * 1000; ev.f = k.fMax / 9.81; ev.e = k.eBuf; ev.d = k.dMax / 9.81; if (!k.volcando) { ev.t = k.t - ev.t0; ev = null; pintarFilas(); } }
+  pico.F = Math.max(pico.F, -k.tp.buf / BRAZO / 9.81); pico.D = Math.max(pico.D, -k.tp.duro / BRAZO / 9.81); pico.Q = Math.max(pico.Q, k.Qsale * 1000);
+  if (k.volcadas > n0) { ev = { n: k.volcadas, a: V0 * 1000, s: 0, t: 0, f: 0, q: 0, g: 0, d: 0, t0, s0: k.salio }; filas.push(ev); }
+  if (ev) { ev.s = (k.salio - ev.s0) * 1000; ev.f = k.fMax / 9.81; ev.q = k.qMax * 1000; ev.g = Math.max(ev.g, golpe); ev.d = k.dMax / 9.81; if (!k.volcando) { ev.t = k.t - ev.t0; ev = null; pintarFilas(); } }
 }
 function fase() {
   if (k.volcando) {
     if (k.tp.duro < 0) return 'Llegó al tope duro';
     if (k.tp.buf < -5 && k.w > .02) return 'El buffer lo está frenando';
     if (k.w > .02) return 'Volcando: el agua se corre y empuja más';
-    if (k.w < -.02) return k.V > .1 ? 'Vuelve antes de vaciarse' : 'Vacío: el fondo pesa más y lo endereza';
+    if (k.w < -.15 || k.w < -.02 && k.V < .02) return k.V > .06 ? 'Vuelve antes de vaciarse' : 'Vacío: el fondo pesa más y lo endereza';
     if (k.V < .02 && k.Qsale < 1e-5) return k.tor + k.tp.buf > -k.p.friccion ? 'Vacío, pero no vuelve: le falta lastre abajo' : 'Vacío';
     return 'Vaciándose';
   }
@@ -317,14 +312,14 @@ function avanzar(dt) { // dt de pantalla
     let queda = dt; const vel = lenta ? .25 : 1, lim = performance.now() + 30; let n = 0; tp += dt;
     while (queda > 1e-6) {
       if (!window.__manual && ++n % 32 === 0 && performance.now() > lim) break; // equipo lento: va más despacio, no peor calculado
-      if (k.quieto) { const real = Math.min(queda, .004 / acel); simular(real * acel); if (k.Qsale > 1e-5) emitir(real); queda -= real; sim += real; if (acel > 1) rapido = true; }
-      else { const real = Math.min(queda, .001 / vel); simular(real * vel); emitir(real * vel); queda -= real; sim += real * vel; }
+      if (k.quieto) { const real = Math.min(queda, .004 / acel); simular(real * acel); chorro.emitir(k, ya, real); queda -= real; sim += real; if (acel > 1) rapido = true; }
+      else { const real = Math.min(queda, .001 / vel); simular(real * vel); chorro.emitir(k, ya, real * vel); queda -= real; sim += real * vel; }
     }
-    tv += sim; moverGotas(sim);
-    if (tp - ult > .05) { ult = tp; hist.push({ t: tp, V: k.V * 1000, A: k.th / rad, T: k.tor, B: k.V > .003 ? k.beta / rad : 0, F: pico.F, D: pico.D, E: k.eBuf, f: rapido }); pico.F = pico.D = 0; while (hist.length && hist[0].t < tp - VENT) hist.shift(); }
+    tv += sim; tan.rotation.z = -k.th; chorro.mover(k, ya, sim); golpe = chorro.st.F / 9.81; salpicar(sim); moverGotas(sim);
+    if (tp - ult > .05) { ult = tp; hist.push({ t: tp, V: k.V * 1000, A: k.th / rad, T: k.tor, B: k.V > .003 ? k.beta / rad : 0, F: pico.F, D: pico.D, Q: pico.Q, E: k.eBuf, f: rapido }); pico.F = pico.D = pico.Q = 0; while (hist.length && hist[0].t < tp - VENT) hist.shift(); }
   }
   actualizarAgua(); tan.rotation.z = -k.th; ponerTopes(); if (sim > 0) manguera(false, Math.min(sim, dt)); ponerMarcas(); agite *= Math.exp(-sim * .9);
-  const P = pg.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); P.setY(i, (.003 + .03 * agite) * (Math.sin(7 * x + tv * 5) * Math.cos(6 * z - tv * 4) + .6 * Math.sin(15 * x - 11 * z + tv * 9))); }
+  const P = pg.attributes.position; for (let i = 0; i < P.count; i++) { const x = P.getX(i), z = P.getZ(i); const dx = x + PC - chorro.st.x, r = Math.hypot(dx, z * .8); P.setY(i, agite * (.05 * Math.sin(9 * r - tv * 11) * Math.exp(-r * 1.3) - .05 * Math.exp(-r * r * 14)) + (.003 + .012 * agite) * (Math.sin(7 * x + tv * 5) * Math.cos(6 * z - tv * 4) + .6 * Math.sin(15 * x - 11 * z + tv * 9))); }
   P.needsUpdate = true; pg.computeVertexNormals();
 }
 const CU = [['Peso del agua', () => k.torAgua], ['Peso del tanque y el lastre', () => k.torTanque], ['Roce del eje', () => k.roce], ['Agua que se mueve y que sale', () => k.acople], ['Buffer', () => k.tp.buf], ['Tope duro', () => k.tp.duro], ['Apoyo de goma al volver', () => k.tp.apoyo]];
@@ -337,7 +332,7 @@ function cuenta() {
 let cua = 0, tAnt = performance.now();
 function pintarTodo() {
   orb.update(); ren.render(sc, cam); if (cua++ % 3) return;
-  $('rV').textContent = num(k.V * 1000) + ' L'; $('rA').textContent = num(k.th / rad) + '°'; $('rT').textContent = (k.tor > .5 ? '+' : '') + num(k.tor) + ' N·m';
+  $('rV').textContent = num(k.V * 1000) + ' L'; $('rQ').textContent = num(k.Qsale * 1000, k.Qsale < .01 ? 1 : 0) + ' L/s'; $('rG').textContent = golpe > 1 ? `golpe en la pileta: ${num(golpe)} kg` : ''; $('rA').textContent = num(k.th / rad) + '°'; $('rT').textContent = (k.tor > .5 ? '+' : '') + num(k.tor) + ' N·m';
   const f = fase(); if ($('fase').textContent !== f) $('fase').textContent = f; GR.forEach(grafico); cuenta(); if (ev) pintarFilas();
 }
 function cuadro(t) { const dt = Math.max(0, Math.min(.05, (t - tAnt) / 1000)); tAnt = t; if (!window.__manual) { avanzar(dt); pintarTodo(); } requestAnimationFrame(cuadro); }

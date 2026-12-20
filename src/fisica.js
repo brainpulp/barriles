@@ -1,13 +1,14 @@
 // Física del tanque basculante, en SI. Dos cuerpos acoplados: el tanque (θ) y el agua (ψ), más el volumen V.
 //   θ = inclinación del tanque; ψ = inclinación del tanque respecto de la superficie del agua; β = ψ-θ = pendiente del agua en el mundo.
+//   Caudal que sale: sexta variable, sigue al vertedero con la inercia del agua.
 //   Punto (x, p=h-eje) del tanque -> mundo: X = x cosθ + p sinθ ; Y = -x sinθ + p cosθ
 // Lagrangiano: T = ½(It+Il)ω² + A ω ψ' + ½ B ψ'² ;  U = pesos × alturas.  Se integra con Runge-Kutta 4.
 export const G = 9.81, RHO = 1000;
 export const R = 0.286, LB = 0.85;           // interior de un tambor de 200 L (exterior ~58 x 88 cm)
 export const R_EXT = 0.29, LB_EXT = 0.88;
 export const BRAZO = 0.40;                   // m, del eje al punto donde la palanca toca el buffer
-const MASA_TAMBOR = 15, N = 160, NH = 320, CD = 0.6, BOCA = 0.2, rad = Math.PI / 180;
-const K_DURO = 1.5e6, K_APOYO = 7000, C_APOYO = 700, L_APOYO = 6 * rad;
+const MASA_TAMBOR = 15, N = 160, NH = 320, BOCA = 0.2, rad = Math.PI / 180;
+const K_DURO = 1.5e6, B_MAX = 15 * rad, K_APOYO = 7000, C_APOYO = 700, L_APOYO = 6 * rad;
 
 export function crearForma(tipo) {
   const col = tipo === 'columna', dx = 2 * R / N, t = BOCA, tiras = [], filas = [];
@@ -22,7 +23,10 @@ export function crearForma(tipo) {
     const h = (i + .5) * H / NH, q = y => Math.sqrt(Math.max(0, R * R - (h - y) ** 2));
     filas.push({ h, b: col ? R : Math.max(q(R), q(3 * R), h > R ? t : 0) });
   }
-  return { tipo, col, H, boca, tiras, filas, vmax, dx, dh: H / NH };
+  const labio = [];                          // borde de la boca: x, largo dl y hacia dónde mira (cf = 1 adelante, -1 atrás, 0 costado)
+  if (col) for (let i = 0; i < 240; i++) { const q = 2 * Math.PI * (i + .5) / 240; labio.push({ x: R * Math.cos(q), dl: 2 * Math.PI * R / 240, cf: Math.cos(q) }); }
+  else { for (let i = 0; i < 40; i++) labio.push({ x: -t + (i + .5) * t / 20, dl: 2 * t / 20, cf: 0 }); for (const g of [1, -1]) labio.push({ x: g * t, dl: LB, cf: g }); }
+  return { tipo, col, H, boca, tiras, filas, labio, vmax, dx, dh: H / NH };
 }
 
 // Agua por debajo del nivel n, con la superficie a ψ: volumen, centro, inercia y área de superficie
@@ -108,14 +112,27 @@ export function liquido(f, a, psi, V, n0 = 0) {
   const o = {}; V = Math.max(0, Math.min(V, f.vmax * .99999)); o.niv = nivelDe(f, a, psi, V, n0, o); return o;
 }
 
-// Salida por la boca: cada franja de boca bajo el nivel descarga a √(2gz). Mj = momento del chorro por reacción.
+// Salida por la boca abierta, sin tapa: vertedero de caída libre. Cada tramo de borde bajo el nivel da q = Cv·h^1,5 por metro de ancho
+// (caudal crítico: Cv = √g·(2/3)^1,5 = 1,705). Boca apuntando hacia abajo: sale por toda la sección a √(2gz) y el coeficiente sube
+// de 0,577 (el mismo vertedero, en horizontal) a 0,95 (tubo abierto boca abajo). Las dos cuentas coinciden a 90°.
+// Mr y Mj = impulso que se lleva el agua y reacción del chorro.
+export const CV = Math.sqrt(G) * (2 / 3) ** 1.5, CD0 = CV / (2 / 3 * Math.sqrt(2 * G));
 export function descarga(f, a, psi, n) {
-  const c = Math.cos(psi), s = Math.sin(psi), p = f.H - a; let Q = 0, A = 0, Mr = 0, Mj = 0;
-  for (const q of f.tiras) if (q.abierta) {
-    const z = n + q.x * s - p * c;
-    if (z > 0) { const v = Math.sqrt(2 * G * z), d = CD * q.w * v; Q += d; A += q.w; Mr += d * (p * p + q.x * q.x); Mj += d * v * q.x; }
+  const c = Math.cos(psi), s = Math.sin(psi), p = f.H - a; let Q = 0, Mr = 0, Mj = 0, A = 0, h = 0;
+  if (c >= 0) {
+    for (const q of f.labio) {
+      const z = n + q.x * s - p * c; if (z <= 0) continue;
+      const d = CV * z * Math.sqrt(z) * q.dl * (c * c + s * Math.abs(s) * q.cf), x = q.x - .4 * z * s;
+      Q += d; h = Math.max(h, z); if (q.cf > 0) A += z * q.dl * (c * c + s * Math.abs(s) * q.cf); Mr += d * (p * p + x * x); Mj += d * .75 * Math.sqrt(2 * G * z) * x;
+    }
+  } else {
+    const cd = CD0 + (.95 - CD0) * -c;
+    for (const q of f.tiras) if (q.abierta) {
+      const z = n + q.x * s - p * c; if (z <= 0) continue;
+      const v = Math.sqrt(2 * G * z), d = cd * q.w * v; Q += d; h = Math.max(h, z); A += q.w; Mr += d * (p * p + q.x * q.x); Mj += d * v * q.x;
+    }
   }
-  return { Q, A, Mr: RHO * Mr, Mj: RHO * Mj * Math.max(0, s) };
+  return { Q: Math.max(0, Q), cd: CD0 + (.95 - CD0) * Math.max(0, -c), A, h, Mr: RHO * Mr, Mj: RHO * Mj * Math.max(0, s) };
 }
 
 export function masaTanque(f, a, lastre) {
@@ -133,10 +150,10 @@ export class Tanque {
   constructor(p = {}) { this.p = { ...DEF, ...p }; this.reiniciar(); }
   reiniciar() {
     this.f = crearForma(this.p.tipo); this.t = 0; this.volcadas = 0; this.volcando = false; this.entro = this.salio = 0;
-    this.n0 = 0; this.poner(0, this.p.previa * rad); this.limpiarTope();
+    this.n0 = this.n1 = 0; this.poner(0, this.p.previa * rad); this.limpiarTope();
   }
-  limpiarTope() { this.eBuf = this.eDuro = this.fMax = this.dMax = 0; }
-  poner(V, th, w = 0) { this.y = [th, th, w, w, V]; this.evaluar(); }
+  limpiarTope() { this.eBuf = this.eDuro = this.fMax = this.dMax = this.qMax = 0; }
+  poner(V, th, w = 0) { this.y = [th, th, w, w, V, 0]; this.evaluar(); }
   get th() { return this.y[0]; } get psi() { return this.y[1]; } get w() { return this.y[2]; } get vpsi() { return this.y[3]; } get V() { return this.y[4]; }
   get beta() { return this.y[1] - this.y[0]; }
   get a() { return this.f.H / 2 - this.p.bajoMitad / 100; }
@@ -157,7 +174,11 @@ export class Tanque {
     const o = {}, n = this.n0 = nivelDe(f, a, psi, V, this.n0, o), c = Math.cos(psi), s = Math.sin(psi), tq = this.tq = masaTanque(f, a, p.lastre);
     const m = RHO * V, X = o.x * Math.cos(th) + o.p * Math.sin(th), Y = -o.x * Math.sin(th) + o.p * Math.cos(th);
     const tAgua = m * G * X, tTanque = tq.M * G * tq.p * Math.sin(th), roce = -(p.friccion * Math.tanh(w / .005) + .5 * p.friccion * w), tp = this.topes(th, w);
-    const d = descarga(f, a, psi, n), qin = p.caudal / 60000; let Q = Math.min(d.Q, V / .05); const k = d.Q > 0 ? Q / d.Q : 0;
+    // Altura de agua sobre la boca: se acota la pendiente a 15° para no contar dos veces el envión del chapoteo
+    const be0 = Math.max(-B_MAX, Math.min(B_MAX, psi - th)), pd = th + be0, d = descarga(f, a, pd, pd === psi ? n : this.n1 = nivelDe(f, a, pd, V, this.n1, {})), qin = p.caudal / 60000; 
+    let Q = Math.min(Math.max(0, y[5]), V / .05); const k = d.Q > 0 ? Math.min(3, Q / d.Q) : 0;
+    // el agua tarda en tomar velocidad: L·dv/dt = g·z - (v/Cd)²/2, con L = largo de agua que hay que acelerar hacia la boca
+    const ritmo = d.Q > 0 ? Math.min(50, (d.Q + Q) / (2 * d.cd * d.cd * Math.min(V, 1.5 * d.h * d.A) + 1e-9)) : 50, dq = (d.Q - y[5]) * ritmo;
     const sobra = y[4] - .995 * f.vmax; if (sobra > 0) Q += sobra / .05;
     const I = tq.I + o.I; let dw, du, A = 0, B = 0, w2 = 0;
     const ext = tAgua + tTanque + roce + tp.buf + tp.duro + tp.apoyo;
@@ -180,11 +201,11 @@ export class Tanque {
       const det = I * B - A * A; dw = (F1 * B - A * F2) / det; du = (I * F2 - A * F1) / det;
     }
     if (guardar) {
-      Object.assign(this, { I, alfa: dw, torAgua: tAgua, torTanque: tTanque, roce, tp, tor: tAgua + tTanque, Qsale: Q, vSale: d.A > 0 ? d.Q / d.A / CD : 0, A, B, fSlosh: Math.sqrt(w2) / 2 / Math.PI });
+      Object.assign(this, { I, alfa: dw, torAgua: tAgua, torTanque: tTanque, roce, tp, tor: tAgua + tTanque, Qsale: Q, A, B, fSlosh: Math.sqrt(w2) / 2 / Math.PI });
       this.liq = { ...o, V, niv: n, X, Y }; this.acople = I * dw - ext;                  // lo que agrega el agua moviéndose
       this.E = .5 * I * w * w + A * w * u + .5 * B * u * u + m * G * Y + tq.M * G * tq.p * Math.cos(th);
     }
-    return [w, u, dw, du, qin - Q];
+    return [w, u, dw, du, qin - Q, dq];
   }
   evaluar() { this.derivadas(this.y, true); return this.tor; }
 
@@ -192,10 +213,11 @@ export class Tanque {
     const y = this.y, mas = (k, h) => y.map((v, i) => v + k[i] * h), p = this.p;
     const k1 = this.derivadas(y), k2 = this.derivadas(mas(k1, dt / 2)), k3 = this.derivadas(mas(k2, dt / 2)), k4 = this.derivadas(mas(k3, dt));
     const w0 = y[2], z = y.map((v, i) => v + dt / 6 * (k1[i] + 2 * k2[i] + 2 * k3[i] + k4[i])), qin = p.caudal / 60000 * dt;
-    const t0 = this.tp; z[4] = Math.max(0, z[4]); this.entro += qin; this.salio += qin - (z[4] - y[4]); this.y = z; this.evaluar();
+    const t0 = this.tp; z[4] = Math.max(0, z[4]); z[5] = Math.max(0, z[5]); this.entro += qin; this.salio += qin - (z[4] - y[4]); this.y = z; this.evaluar();
     const t1 = this.tp, wm = (w0 + z[2]) / 2;
     this.eBuf += (t0.am + t1.am) / 2 * wm * dt; this.eDuro += -(t0.duro + t1.duro) / 2 * wm * dt;
     this.fMax = Math.max(this.fMax, -t1.buf / BRAZO); this.dMax = Math.max(this.dMax, -t1.duro / BRAZO);
+    if (this.volcando) this.qMax = Math.max(this.qMax, this.Qsale);
     const min = p.previa * rad;
     if (!this.volcando && this.th > min + 25 * rad) { this.volcando = true; this.volcadas++; this.limpiarTope(); }
     if (this.volcando && this.th <= min + .5 * rad && Math.abs(this.w) < .05) this.volcando = false;

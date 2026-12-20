@@ -39,7 +39,7 @@ export function crearChorro(sc, AGUA) {
   }
   const alto = r => { const j = NJ >> 1; return r.P[j * 3 + 1] + (r.ny * r.v + r.V[j * 2 + 1]) * r.t - G * r.t * r.t / 2; };
   return {
-    st, mat,
+    st, mat, malla: m,
     emitir(k, ya, dt) {
       if (k.Qsale < 2e-5) { corte = true; return; }
       falta += dt; if (falta < CADA) return;

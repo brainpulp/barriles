@@ -1,4 +1,5 @@
-import { Tanque, crearForma, liquido, descarga, CV, R, LB, RHO, G } from '../src/fisica.js';
+import { Tanque, DEF, crearForma, liquido, descarga, CV, R, LB, RHO, G } from '../src/fisica.js';
+import { M, XF, RADIOS, PIEZAS, jaula, salidaInicio, salidaDuro } from '../src/herrajes.js';
 let mal = 0; const rad = Math.PI / 180;
 const ok = (n, v, e, tol) => { const b = Math.abs(v - e) <= tol; if (!b) mal++; console.log(b ? 'OK ' : 'MAL', n, (+v).toFixed(4), 'esperado', (+e).toFixed(4), '±' + tol); };
 const A = Math.PI * R * R, f = crearForma('columna');
@@ -25,13 +26,17 @@ for (const h of [.1, .6]) { const k = new Tanque({ bajoMitad: 12, previa: 0, cau
   ok('vertedero recto, h = 20 cm (L/s)', q(.2) * 1000, CV * LB * .2 ** 1.5 * 1000, .01); ok('exponente de h', Math.log(q(.3) / q(.1)) / Math.log(3), 1.5, 1e-3);
   ok('parado al ras + 1 cm: todo el borde (L/s)', descarga(f, .73, 0, f.H - .73 + .01).Q * 1000, CV * 2 * Math.PI * R * .001 * 1000, .01);
   for (const [F, n] of [[f, 'redonda'], [fa, 'ranura']]) for (const h of [-.1, .1, .5]) { const g = e => descarga(F, .6, Math.PI / 2 + e, h).Q * 1000; ok(`boca ${n} empalme a 90° (L/s)`, g(-1e-6), g(1e-6), 1); } }
-{ const k = new Tanque({ caudal: 0 }); k.poner(.4, 6 * rad); k.paso(.001); let s = 0; const V0 = k.V; for (let i = 0; i < 6000; i++) { const q = k.Qsale; k.paso(.001); s += (q + k.Qsale) / 2 * .001; } ok('lo que sale por la boca es lo que pierde el barril (L)', s * 1000, (V0 - k.V) * 1000, .05); }
+{ const k = new Tanque({ caudal: 0 }); k.poner(.416, 6 * rad); k.paso(.001); let s = 0; const V0 = k.V; for (let i = 0; i < 6000; i++) { const q = k.Qsale; k.paso(.001); s += (q + k.Qsale) / 2 * .001; } ok('lo que sale por la boca es lo que pierde el barril (L)', s * 1000, (V0 - k.V) * 1000, .05); }
 // topes: la energía cinética de un tanque vacío lanzado contra el buffer termina toda repartida entre lo que se puede medir
 { const k = new Tanque({ caudal: 0, friccion: 0, inicio: 70, duro: 130, bajoMitad: 0, lastre: 0 }); k.poner(0, 69 * rad, 2); const E0 = k.E; let n = 0; while (k.w > 0 && n++ < 5000) k.paso(1 / 1000);
   ok('energía en el buffer (J)', k.eBuf + k.eResorte + k.E, E0, .5); ok('  sin llegar al duro (N)', k.dMax, 0, 0); }
 { const k = new Tanque({ caudal: 0, inicio: 70, duro: 80, rigidez: 1, amort: 0 }); k.poner(0, 69 * rad, 3); for (let i = 0; i < 400; i++) k.paso(1 / 1000); ok('buffer flojo: toca el duro', k.dMax > 1000, 1, 0); }
+// herrajes: cada medida del taller lleva al mismo ángulo que el ajuste digital
+for (const g of [78, 85, 92]) for (const r of RADIOS) { const t = g * rad, e = salidaInicio(g, r) + M.b / 2; ok(`ataque a ${g}° (r ${r}): la punta llega al taco (mm)`, (r * Math.cos(t) - e * Math.sin(t)) * 1000, (XF + .025) * 1000, 1e-6); }
+for (const g of [102, 110]) { const t = g * rad, x = M.xRiel + salidaDuro(g); ok(`tope duro a ${g}°: distancia al eje del brazo (mm)`, (-x * Math.sin(t) + M.rDuro * Math.cos(t)) * 1000, M.b / 2 * 1000, 1e-6); }
+{ const T = Tanque.ensayo(DEF); ok('conjunto real: vuelca y vuelve', T.volvio, 1, 0); console.log('   ', JSON.stringify(T)); const j = jaula(.73), s = PIEZAS.filter(p => [4, 6].includes(p.paso) || p.id === 'manga').reduce((s, p) => s + p.kg * p.cant, 0); ok('peso de la jaula: física contra lista (kg)', j.m, s, 5); }
 // convergencia: medio paso da el mismo vuelco
-const ang = []; for (const dt of [1e-3, 5e-4]) { const k = new Tanque(); k.poner(.4, 6 * rad); let m = 0; for (let t = 0; t < 4; t += dt) { k.paso(dt); m = Math.max(m, k.th); } ang.push(m / rad); } ok('paso 1 ms vs 0,5 ms (ángulo máximo)', ang[0], ang[1], .05);
+const ang = []; for (const dt of [1e-3, 5e-4]) { const k = new Tanque(); k.poner(.416, 6 * rad); let m = 0; for (let t = 0; t < 4; t += dt) { k.paso(dt); m = Math.max(m, k.th); } ang.push(m / rad); } ok('paso 1 ms vs 0,5 ms (ángulo máximo)', ang[0], ang[1], .05);
 for (const tipo of ['columna', 'acostados']) {
   const c = new Tanque(tipo === 'columna' ? {} : { tipo, bajoMitad: 5, lastre: 20 }); let max = 0, min = 1, antes = 0, w = 0, b = 0, tv = 0, dur = 0; const t0 = Date.now();
   while (c.t < 900 && !(c.volcadas === 3 && c.quieto)) { const v = c.volcadas; c.paso(c.quieto ? .004 : .001); if (c.volcadas > v) { antes = c.V; min = 1; tv = c.t; } if (c.volcando) dur = c.t - tv; min = Math.min(min, c.V); max = Math.max(max, c.th); w = Math.max(w, c.w); b = Math.max(b, Math.abs(c.beta)); }

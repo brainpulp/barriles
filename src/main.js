@@ -1,10 +1,12 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { crearChorro } from './chorro.js';
+import { crearModelo } from './modelo.js';
+import { crearConstruccion, pasoDe } from './construccion.js';
 import { Tanque, R, LB, R_EXT, BRAZO, tramos } from './fisica.js';
 const $ = i => document.getElementById(i), rad = Math.PI / 180, num = (v, d = 0) => v.toLocaleString('es-AR', { maximumFractionDigits: d, minimumFractionDigits: d }).replace(/^-(0(,0+)?)$/, '$1');
-const AJUSTE = { columna: { bajoMitad: 12, lastre: 10, inicio: 85, duro: 110 }, acostados: { bajoMitad: 8, lastre: 30, inicio: 90, duro: 112 } };
-const k = new Tanque(); let acel = 10, pausa = false, lenta = false;
+const AJUSTE = { columna: { bajoMitad: 12, lastre: 10, inicio: 84, duro: 110 }, acostados: { bajoMitad: 8, lastre: 30, inicio: 90, duro: 112 } };
+const k = new Tanque(); let con = null, acel = 10, pausa = false, lenta = false;
 
 // ---------- escena
 const v = $('v'), ren = new THREE.WebGLRenderer({ antialias: true }); ren.localClippingEnabled = true; ren.shadowMap.enabled = true; ren.shadowMap.type = THREE.PCFShadowMap;
@@ -28,16 +30,20 @@ function azulejo(a, b, rep) {
   for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) { x.fillStyle = a[(i * 3 + j * 5 + i * j) % a.length]; x.fillRect(i * 32 + 1, j * 32 + 1, 30, 30); }
   const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(...rep); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
+const modelo = crearModelo({ acero, oscuro: mat('#3f5560', .55, .35), naranja, goma, resorte, rojo, pvc, chapa: mat('#6fa7c4', .4, .25, { transparent: true, opacity: .26, side: THREE.DoubleSide, depthWrite: false }), aro: mat('#5c93b0', .4, .4),
+  naranja2: mat('#e07a2f', .5, .1, { side: THREE.DoubleSide }), fundicion: mat('#4d6b4f', .6, .3), cromo: mat('#d5dde0', .2, .9), brazo: mat('#c9a227', .5, .2), cordon: mat('#ffe9a8', .5, .3, { emissive: '#c77b1a', emissiveIntensity: .45 }),
+  luz: mat('#ffd166', .4, .1, { emissive: '#c98a12', emissiveIntensity: .5, side: THREE.DoubleSide }), paso: pasoDe });
 const piso = mesh(new THREE.PlaneGeometry(30, 30), mat('#fff', .95, 0, { map: azulejo(['#8d9a98', '#87958f', '#929e9a'], '#75827f', [14, 14]) }), sc, false); piso.rotation.x = -Math.PI / 2;
 
 // pileta que recibe
 const PX0 = .42, PX1 = 3.0, PZ = .95, AGUA = .2, PC = (PX0 + PX1) / 2, bordeM = mat('#d9d4c6', .8);
-const fondo = mesh(new THREE.PlaneGeometry(PX1 - PX0, 2 * PZ), mat('#fff', .5, 0, { map: azulejo(['#4fb0c9', '#62bdd2', '#45a3be', '#75c9da'], '#c8e6ea', [6, 4.4]) }), sc, false); fondo.rotation.x = -Math.PI / 2; fondo.position.set(PC, .01, 0);
-for (const [w, d, x, z] of [[PX1 - PX0 + .2, .1, PC, PZ + .05], [PX1 - PX0 + .2, .1, PC, -PZ - .05], [.1, 2 * PZ, PX0 - .05, 0], [.1, 2 * PZ, PX1 + .05, 0]]) mesh(new THREE.BoxGeometry(w, .28, d), bordeM, sc).position.set(x, .14, z);
+const pileta = new THREE.Group(); sc.add(pileta);
+const fondo = mesh(new THREE.PlaneGeometry(PX1 - PX0, 2 * PZ), mat('#fff', .5, 0, { map: azulejo(['#4fb0c9', '#62bdd2', '#45a3be', '#75c9da'], '#c8e6ea', [6, 4.4]) }), pileta, false); fondo.rotation.x = -Math.PI / 2; fondo.position.set(PC, .01, 0);
+for (const [w, d, x, z] of [[PX1 - PX0 + .2, .1, PC, PZ + .05], [PX1 - PX0 + .2, .1, PC, -PZ - .05], [.1, 2 * PZ, PX0 - .05, 0], [.1, 2 * PZ, PX1 + .05, 0]]) mesh(new THREE.BoxGeometry(w, .28, d), bordeM, pileta).position.set(x, .14, z);
 const pg = new THREE.PlaneGeometry(PX1 - PX0, 2 * PZ, 60, 44); pg.rotateX(-Math.PI / 2);
-mesh(pg, mat('#3fa6d8', .12, .1, { transparent: true, opacity: .62, depthWrite: false }), sc, false).position.set(PC, AGUA, 0);
+mesh(pg, mat('#3fa6d8', .12, .1, { transparent: true, opacity: .62, depthWrite: false }), pileta, false).position.set(PC, AGUA, 0);
 
-const est = new THREE.Group(), tan = new THREE.Group(); sc.add(est, tan); let cuerpo, ya = 1; const ZA = .77;
+const est = new THREE.Group(), tan = new THREE.Group(); sc.add(est, tan, modelo.fijo); tan.add(modelo.gira); let cuerpo, ya = 1; const ZA = .77;
 const plano = new THREE.Plane(V3(0, -1, 0), 0);
 const aguaM = mat('#2f8fe0', .15, 0, { transparent: true, opacity: .62, side: THREE.DoubleSide, clippingPlanes: [plano], depthWrite: false });
 const capaM = mat('#7cc4f5', .08, .1, { transparent: true, opacity: .8, side: THREE.DoubleSide, depthWrite: false });
@@ -55,10 +61,7 @@ function armarCuerpo() {
   const T = (g, m, y, s = true) => { const o = mesh(g, m, cuerpo, s); o.position.y = y; return o; };
   if (f.tipo === 'columna') {
     T(new THREE.CylinderGeometry(R, R, f.H, 72), aguaM, f.H / 2, false).renderOrder = 1;
-    T(new THREE.CylinderGeometry(R_EXT, R_EXT, f.H, 72, 1, true), chapa, f.H / 2, false).renderOrder = 3;
-    T(new THREE.CylinderGeometry(R_EXT, R_EXT, .012, 72), naranja, -.006);
-    for (const y of [0, .29, .57, LB - .012, LB + .012, LB + .29, LB + .57, 2 * LB]) T(new THREE.TorusGeometry(R_EXT + .002, .009, 10, 72), naranja, y).rotation.x = Math.PI / 2;
-    cuerpo.collar = T(new THREE.CylinderGeometry(R_EXT + .006, R_EXT + .006, .07, 72, 1, true), acero, 0);
+    return;                                  // barriles, jaula y brazos los dibuja el modelo constructivo
   } else {
     const g = new THREE.ExtrudeGeometry(new THREE.Shape(contorno(R)), { depth: LB, bevelEnabled: false, steps: 1 }); g.translate(0, 0, -LB / 2); T(g, aguaM, 0, false).renderOrder = 1;
     const ce = contorno(R_EXT), p = [], ix = [];
@@ -71,7 +74,7 @@ function armarCuerpo() {
     for (const z of [-1, 1]) mesh(new THREE.BoxGeometry(.3, .12, .014), acero, cuerpo.collar).position.z = z * (LB / 2 + .016);
   }
   for (const z of [-ZA, ZA]) { const o = mesh(new THREE.BoxGeometry(2 * BRAZO + .05, .03, .035), acero, cuerpo); o.position.z = z; (cuerpo.brazos ??= []).push(o); }
-  cuerpo.last = T(f.tipo === 'columna' ? new THREE.CylinderGeometry(.24, .24, 1, 48) : new THREE.BoxGeometry(.3, 1, LB * .9), oscuro, 0);
+  cuerpo.last = T(new THREE.BoxGeometry(.3, 1, LB * .9), oscuro, 0);
 }
 
 // ---------- bastidor, buffer (resorte + amortiguador + goma), tope duro y apoyo de regreso
@@ -79,7 +82,8 @@ const ZP = .62, MAN = V3(-1.42, .07, 0); let bufs = [], apoyos = [], libre = .3;
 const helice = (l, rr, n) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: n * 12 + 1 }, (_, i) => V3(rr * Math.cos(i * Math.PI / 6), l * i / (n * 12), rr * Math.sin(i * Math.PI / 6)))), n * 14, .0085, 8);
 const enBrazo = (r, th, z) => V3(r * Math.cos(th), ya - r * Math.sin(th), z), empuje = th => V3(-Math.sin(th), -Math.cos(th), 0);
 function armarEstructura() {
-  est.traverse(o => o.geometry?.dispose()); est.clear();
+  est.traverse(o => o.geometry?.dispose()); est.clear(); modelo.fijo.visible = modelo.gira.visible = k.f.col;
+  if (k.f.col) { ya = modelo.armar(k).ya; tan.position.y = ya; cuerpo.position.y = -k.a; modelo.ver(con?.on ? con.st : { cotas: false, sold: false }); canio(); manguera(true); return; }
   const a = k.a, r = k.f.H - a, col = k.f.col, e = Math.max(.002, k.p.lastre / 200), fin = k.rDuro;
   let baja = Math.hypot(a, R_EXT) + e;
   for (let g = 0; g <= fin / rad + 2; g++) baja = Math.max(baja, R_EXT * Math.sin(g * rad) - (r + (col ? 0 : .05)) * Math.cos(g * rad));
@@ -106,11 +110,15 @@ function armarEstructura() {
     const ap = enBrazo(-BRAZO, k.p.previa * rad, z); const t = mesh(new THREE.CylinderGeometry(.035, .035, .06, 24), goma, est); t.position.copy(ap).add(V3(0, -.045, 0)); apoyos.push(t);
     const pi = ap.clone().add(V3(0, -.09, 0)); caja(est, oscuro, pi, pi.clone().setZ(zf), .035); caja(est, oscuro, pi.clone().setZ(zf), V3(-.42, .03, zf), .035);
   }
+  canio(); manguera(true);
+}
+function canio() {
   const ca = caja(est, pvc, V3(-3.2, MAN.y, 0), V3(MAN.x + .03, MAN.y, 0), .01); ca.geometry.dispose(); ca.geometry = new THREE.CylinderGeometry(.036, .036, 1, 20);
   mesh(new THREE.CylinderGeometry(.046, .046, .07, 20), acero, est).position.copy(MAN); est.children.at(-1).rotation.z = Math.PI / 2;
-  manguera(true);
 }
-function ponerTopes() { // la punta del buffer sigue a la palanca del tanque
+function ponerTopes() {
+  if (k.f.col) return modelo.poner(k.th);
+  // la punta del buffer sigue a la palanca del tanque
   const th = Math.max(k.p.inicio * rad, k.th), dir = empuje((k.p.inicio * rad + k.rDuro) / 2);
   for (const b of bufs) {
     const d = enBrazo(BRAZO, th, b.z).addScaledVector(dir, .035).sub(b.base), l = d.length(); b.g.quaternion.setFromUnitVectors(V3(0, 1, 0), d.normalize());
@@ -123,7 +131,7 @@ function ponerTopes() { // la punta del buffer sigue a la palanca del tanque
 const NM = 34, MR = .03, mp = Array.from({ length: NM }, () => V3()), mo = mp.map(() => V3()); let mseg = .05, mResto = 0;
 const mang = new THREE.Mesh(new THREE.BufferGeometry(), mangM); mang.castShadow = true; mang.frustumCulled = false; sc.add(mang);
 function atar() {
-  const s = Math.sin(k.th), c = Math.cos(k.th), b = k.a + .014 + (k.p.lastre > 0 ? Math.max(.002, k.p.lastre / 200) : 0);
+  const s = Math.sin(k.th), c = Math.cos(k.th), b = k.f.col ? k.a + .085 : k.a + .014 + (k.p.lastre > 0 ? Math.max(.002, k.p.lastre / 200) : 0);
   mp[0].copy(MAN); mp[1].copy(MAN).add(V3(mseg, 0, 0));
   mp[NM - 1].set(-b * s, ya - b * c, 0); mp[NM - 2].set(-(b + mseg) * s, ya - (b + mseg) * c, 0);
 }
@@ -139,7 +147,7 @@ function pasoMang(dt) {
 }
 function manguera(nueva, dt = 0) {
   if (nueva) {
-    let l = 0; const b = k.a + .1; for (let g = 0; g <= k.rDuro + .05; g += .05) l = Math.max(l, Math.hypot(-b * Math.sin(g) - MAN.x, ya - b * Math.cos(g) - MAN.y));
+    let l = 0; const b = k.a + .12; for (let g = 0; g <= k.rDuro + .05; g += .05) l = Math.max(l, Math.hypot(-b * Math.sin(g) - MAN.x, ya - b * Math.cos(g) - MAN.y));
     mseg = (l * 1.06 + .08) / (NM - 1); atar(); const A = mp[1], B = mp[NM - 2];
     for (let i = 2; i < NM - 2; i++) { const t = (i - 1) / (NM - 3); mp[i].lerpVectors(A, B, t); mp[i].y = Math.max(.05, mp[i].y - .5 * Math.sin(Math.PI * t)); }
     mp.forEach((q, i) => mo[i].copy(q)); for (let i = 0; i < 260; i++) pasoMang(1 / 240);
@@ -204,7 +212,7 @@ function etiqueta(t, c) {
 }
 const tEje = etiqueta('eje', '#ffffff'), tTot = etiqueta('peso total', '#ffd166');
 function ponerMarcas() {
-  const l = k.liq, tq = k.tq, ma = l.V * 1000, M = ma + tq.M, X = (ma * l.X + tq.M * tq.p * Math.sin(k.th)) / M, Y = (ma * l.Y + tq.M * tq.p * Math.cos(k.th)) / M;
+  const l = k.liq, tq = k.tq, ma = l.V * 1000, M = ma + tq.M, X = (ma * l.X + tq.M * tq.p * Math.sin(k.th) + tq.mx * Math.cos(k.th)) / M, Y = (ma * l.Y + tq.M * tq.p * Math.cos(k.th) - tq.mx * Math.sin(k.th)) / M;
   dEje.position.set(0, ya, 0); dAgua.visible = ma > 1; dAgua.position.set(l.X, ya + l.Y, 0); dTot.position.set(X, ya + Y, 0);
   lEje.scale.y = 1.1; lEje.position.set(0, ya, 0);
   const der = V3().setFromMatrixColumn(cam.matrixWorld, 0); tEje.position.set(0, ya, 0).addScaledVector(der, .38);
@@ -260,8 +268,8 @@ const pintar = () => { for (const [id] of CT) ui[id](id === 'acel' ? acel : k.p[
 function cambio(id) {
   if (id === 'inicio' && k.p.duro < k.p.inicio + 3) ui.duro(k.p.duro = k.p.inicio + 3);
   if (id === 'duro' && k.p.inicio > k.p.duro - 3) ui.inicio(k.p.inicio = k.p.duro - 3);
-  if (id === 'previa' && k.quieto || k.th < k.p.previa * rad) k.poner(k.V, k.p.previa * rad); else if (k.th > k.rDuro) k.poner(k.V, k.rDuro); else k.evaluar();
-  if (['bajoMitad', 'previa', 'lastre', 'inicio', 'duro'].includes(id)) armarEstructura(); avisar();
+  if (id === 'previa' && (k.quieto || con?.on) || k.th < k.p.previa * rad) k.poner(k.V, k.p.previa * rad); else if (k.th > k.rDuro) k.poner(k.V, k.rDuro); else k.evaluar();
+  if (['bajoMitad', 'previa', 'lastre', 'inicio', 'duro', 'rigidez'].includes(id)) armarEstructura(); avisar(); if (con?.on) { con.pintar(); con.ver(); }
 }
 function avisar() {
   const u = k.umbral(), c = k.capacidad() * 1000;
@@ -281,7 +289,7 @@ $('cm').onchange = e => { marcas.visible = e.target.checked; };
 const pico = { F: 0, D: 0, Q: 0 }; let golpe = 0;
 function simular(dt) {
   const n0 = k.volcadas, V0 = k.V, t0 = k.t; k.paso(dt);
-  pico.F = Math.max(pico.F, -k.tp.buf / BRAZO / 9.81); pico.D = Math.max(pico.D, -k.tp.duro / BRAZO / 9.81); pico.Q = Math.max(pico.Q, k.Qsale * 1000);
+  pico.F = Math.max(pico.F, -k.tp.buf / k.brazo / 9.81); pico.D = Math.max(pico.D, -k.tp.duro / k.brazoD / 9.81); pico.Q = Math.max(pico.Q, k.Qsale * 1000);
   if (k.volcadas > n0) { ev = { n: k.volcadas, a: V0 * 1000, s: 0, t: 0, f: 0, q: 0, g: 0, d: 0, t0, s0: k.salio }; filas.push(ev); }
   if (ev) { ev.s = (k.salio - ev.s0) * 1000; ev.f = k.fMax / 9.81; ev.q = k.qMax * 1000; ev.g = Math.max(ev.g, golpe); ev.d = k.dMax / 9.81; if (!k.volcando) { ev.t = k.t - ev.t0; ev = null; pintarFilas(); } }
 }
@@ -290,7 +298,7 @@ function fase() {
     if (k.tp.duro < 0) return 'Llegó al tope duro';
     if (k.tp.buf < -5 && k.w > .02) return 'El buffer lo está frenando';
     if (k.w > .02) return 'Volcando: el agua se corre y empuja más';
-    if (k.w < -.15 || k.w < -.02 && k.V < .02) return k.V > .06 ? 'Vuelve antes de vaciarse' : 'Vacío: el fondo pesa más y lo endereza';
+    if (k.w < -.4 || k.w < -.02 && k.V < .02) return k.V > .06 ? 'Vuelve antes de vaciarse' : 'Vacío: el fondo pesa más y lo endereza';
     if (k.V < .02 && k.Qsale < 1e-5) return k.tor + k.tp.buf > -k.p.friccion ? 'Vacío, pero no vuelve: le falta lastre abajo' : 'Vacío';
     return 'Vaciándose';
   }
@@ -301,6 +309,7 @@ function fase() {
 
 // ---------- cuadro
 function encuadrar() {
+  if (con?.on) { const d = v.clientWidth / v.clientHeight < 1.1 ? 5 : 4.5; orb.target.set(-.06, ya * .93, 0); cam.position.copy(orb.target).add(V3(-.42, .24, .88).normalize().multiplyScalar(d)); orb.update(); return; }
   const an = v.clientWidth / v.clientHeight, d = an < 1.1 ? 7.2 : 6.3;
   orb.target.set(.85, ya * .9, 0); cam.position.copy(orb.target).add(V3(.28, .2, .94).normalize().multiplyScalar(d)); orb.update();
 }
@@ -327,14 +336,37 @@ $('cu').innerHTML = CU.map(c => `<tr><td>${c[0]}</td><td></td></tr>`).join('') +
 function cuenta() {
   const pon = (i, t) => { cuV[i].textContent = t; }, g = (v, d = 0) => (v > .5 * 10 ** -d ? '+' : '') + num(v, d); CU.forEach((c, i) => pon(i, g(c[1]()) + ' N·m'));
   pon(7, g(k.I * k.alfa) + ' N·m'); pon(8, num(k.I, 1) + ' kg·m²'); pon(9, g(k.alfa / rad) + ' °/s²'); pon(10, g(k.w / rad) + ' °/s'); pon(11, k.V > .003 ? num(k.fSlosh, 2) + ' por segundo' : 'sin agua');
-  $('rB').textContent = k.V > .003 ? num(k.beta / rad, 1) + '°' : '–'; $('rF').textContent = num(-k.tp.buf / BRAZO / 9.81) + ' kg'; $('rE').textContent = num(k.eBuf) + ' J';
+  $('rB').textContent = k.V > .003 ? num(k.beta / rad, 1) + '°' : '–'; $('rF').textContent = num(-k.tp.buf / k.brazo / 9.81) + ' kg'; $('rE').textContent = num(k.eBuf) + ' J';
 }
+// ---------- pestañas: simulación y construcción
+con = crearConstruccion({
+  k, modelo, cambiar: (id, q) => { k.p[id] = q; ui[id]?.(q); cambio(id); },
+  alVer: st => {
+    const th = (st.ang ?? k.p.previa) * rad; tan.rotation.z = -th; modelo.poner(th); est.visible = st.paso >= 9; mang.visible = est.visible && st.t < .02;
+    if (mang.visible) { const y = k.y; k.y = [th, ...y.slice(1)]; manguera(true); k.y = y; }
+  },
+});
+function modo(c) {
+  con.on = c; $('tSim').setAttribute('aria-selected', !c); $('tCon').setAttribute('aria-selected', c); $('pSim').hidden = c; $('pCon').hidden = !c; $('barra').hidden = c; $('barraC').hidden = !c; $('panel').scrollTop = 0;
+  if (c && !k.f.col) { $('tipo').value = 'columna'; $('tipo').onchange({ target: $('tipo') }); $('avT').hidden = false; }
+  pileta.visible = !c; for (const o of [cuerpo, capaO, gotas, chorro.malla, ...espuma]) o.visible = !c; marcas.visible = !c && $('cm').checked;
+  if (c) { con.st.ang = null; $('cInc').min = k.p.previa; $('cInc').max = k.p.duro; $('cInc').value = k.p.previa; con.pintar(); con.ver(); } else { est.visible = mang.visible = true; $('sub').textContent = ''; armarEstructura(); pintar(); } encuadrar();
+}
+$('tSim').onclick = () => modo(false); $('tCon').onclick = () => modo(true);
+{ let x0 = 0, y0 = 0; const ray = new THREE.Raycaster(), idDe = o => { while (o && !o.userData.id) o = o.parent; return o?.userData.id ?? null; }, seVe = o => { for (; o; o = o.parent) if (!o.visible) return false; return true; };
+  ren.domElement.addEventListener('pointerdown', e => { x0 = e.clientX; y0 = e.clientY; });
+  ren.domElement.addEventListener('pointerup', e => {
+    if (!con.on || Math.hypot(e.clientX - x0, e.clientY - y0) > 6) return; const b = ren.domElement.getBoundingClientRect();
+    ray.setFromCamera(new THREE.Vector2((e.clientX - b.left) / b.width * 2 - 1, 1 - (e.clientY - b.top) / b.height * 2), cam);
+    const h = []; for (const g of modelo.piezas) g.traverse(o => { if (o.isMesh && seVe(o)) h.push(...ray.intersectObject(o, false)); }); h.sort((p, q) => p.distance - q.distance);
+    con.elegir(h.length ? idDe((h.find(q => !/^bar[AB]/.test(idDe(q.object))) ?? h[0]).object) : null);
+  }); }
 let cua = 0, tAnt = performance.now();
 function pintarTodo() {
-  orb.update(); ren.render(sc, cam); if (cua++ % 3) return;
+  orb.update(); ren.render(sc, cam); if (cua++ % 3 || con.on) return;
   $('rV').textContent = num(k.V * 1000) + ' L'; $('rQ').textContent = num(k.Qsale * 1000, k.Qsale < .01 ? 1 : 0) + ' L/s'; $('rG').textContent = golpe > 1 ? `golpe en la pileta: ${num(golpe)} kg` : ''; $('rA').textContent = num(k.th / rad) + '°'; $('rT').textContent = (k.tor > .5 ? '+' : '') + num(k.tor) + ' N·m';
   const f = fase(); if ($('fase').textContent !== f) $('fase').textContent = f; GR.forEach(grafico); cuenta(); if (ev) pintarFilas();
 }
-function cuadro(t) { const dt = Math.max(0, Math.min(.05, (t - tAnt) / 1000)); tAnt = t; if (!window.__manual) { avanzar(dt); pintarTodo(); } requestAnimationFrame(cuadro); }
-armarCuerpo(); armarEstructura(); pintar(); avisar(); pintarFilas(); tam(); encuadrar(); requestAnimationFrame(cuadro);
-window.__app = { k, avanzar, fase, pintarTodo: () => { cua = 0; pintarTodo(); } };
+function cuadro(t) { const dt = Math.max(0, Math.min(.05, (t - tAnt) / 1000)); tAnt = t; if (!window.__manual) { if (!con.on) avanzar(dt); pintarTodo(); } requestAnimationFrame(cuadro); }
+moverGotas(0); salpicar(0); armarCuerpo(); armarEstructura(); pintar(); avisar(); pintarFilas(); tam(); encuadrar(); requestAnimationFrame(cuadro);
+window.__app = { k, cam, orb, modo, con, avanzar, fase, pintarTodo: () => { cua = 0; pintarTodo(); } };
